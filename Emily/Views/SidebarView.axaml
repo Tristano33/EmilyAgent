@@ -1,0 +1,167 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Emily.ViewModels"
+             x:Class="Emily.Views.SidebarView"
+             x:DataType="vm:MainViewModel">
+
+    <Border Background="#12151D" BorderBrush="#232838" BorderThickness="0,0,1,0">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="12,16" Spacing="18">
+
+                <!-- Modos del agente -->
+                <StackPanel Spacing="7">
+                    <TextBlock Classes="caption" Text="MODO DEL AGENTE" Margin="4,0,0,2" />
+
+                    <ItemsControl ItemsSource="{Binding Modes}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:AgentModeViewModel">
+                                <Button Theme="{StaticResource BareButton}"
+                                        Command="{Binding SelectCommand}"
+                                        Margin="0,0,0,5">
+                                    <Border Classes="mode" Classes.active="{Binding IsSelected}">
+                                        <Grid ColumnDefinitions="Auto,*">
+                                            <Border Width="30" Height="30" CornerRadius="7" Background="{Binding GlyphBackground}" VerticalAlignment="Top">
+                                                <TextBlock Text="{Binding Glyph}" Foreground="{Binding GlyphForeground}" FontSize="14"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="10,0,0,0" Spacing="2">
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" Foreground="#F0F2F7" />
+                                                <TextBlock Text="{Binding Description}" FontSize="11" Foreground="#9AA3B5" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+
+                <!-- Stack del proyecto activo -->
+                <StackPanel Spacing="8">
+                    <TextBlock Classes="caption" Text="STACK DEL PROYECTO" Margin="4,0,0,0" />
+                    <TextBlock IsVisible="{Binding !HasActiveProject}" Text="Sin proyecto abierto."
+                               FontSize="11" Foreground="#6B7385" Margin="4,0,0,0" />
+                    <ItemsControl ItemsSource="{Binding ActiveProject.Stack}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="x:String">
+                                <Border Classes="chip" Padding="7,3" Margin="0,0,4,4">
+                                    <TextBlock Text="{Binding}" FontSize="11" Foreground="#B7C0D3" />
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+
+                <!-- Proyectos y sus sesiones -->
+                <StackPanel Spacing="6">
+                    <Grid ColumnDefinitions="*,Auto" Margin="4,0,0,2">
+                        <TextBlock Classes="caption" Text="PROYECTOS" />
+                        <TextBlock Grid.Column="1" Text="{Binding ProjectsCountLabel}" FontSize="10" Foreground="#6B7385" />
+                    </Grid>
+
+                    <Button Classes="secondary" Content="＋ Abrir proyecto"
+                            Command="{Binding OpenProjectCommand}"
+                            HorizontalAlignment="Stretch"
+                            Padding="10,7" FontSize="12"
+                            ToolTip.Tip="Selecciona una carpeta de proyecto para abrirla" />
+
+                    <TextBlock IsVisible="{Binding HasWorkspaceNotice}" Text="{Binding WorkspaceNotice}"
+                               FontSize="10" Foreground="#FF8A80" TextWrapping="Wrap" Margin="2,0,2,2" />
+
+                    <TextBlock IsVisible="{Binding !HasProjects}" Text="Sin proyectos abiertos. Abre una carpeta para empezar."
+                               FontSize="11" Foreground="#6B7385" TextWrapping="Wrap" Margin="4,2,4,4" />
+
+                    <ItemsControl ItemsSource="{Binding Projects}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ProjectViewModel">
+                                <StackPanel Spacing="5" Margin="0,0,0,6">
+
+                                    <!-- Cabecera del proyecto (expandir / colapsar) + acciones -->
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <Button Theme="{StaticResource BareButton}" Command="{Binding ToggleExpandCommand}">
+                                            <Border Classes="projectCard" Classes.active="{Binding IsActive}">
+                                                <Grid ColumnDefinitions="Auto,*,Auto">
+                                                    <Ellipse Width="7" Height="7" Fill="#E23B2E" VerticalAlignment="Center" IsVisible="{Binding IsActive}" />
+                                                    <Ellipse Width="7" Height="7" Fill="#3E4759" VerticalAlignment="Center" IsVisible="{Binding !IsActive}" />
+                                                    <StackPanel Grid.Column="1" Margin="8,0,0,0" Spacing="2">
+                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" Foreground="#F0F2F7" TextWrapping="Wrap" />
+                                                        <TextBlock Text="{Binding SummaryLine}" FontSize="10" Foreground="#6B7385" />
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="2" Text="{Binding Chevron}" FontSize="11" Foreground="#7C8599" VerticalAlignment="Center" />
+                                                </Grid>
+                                            </Border>
+                                        </Button>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Spacing="1" Margin="2,0,0,0">
+                                            <Button Theme="{StaticResource BareButton}" Command="{Binding RenameCommand}"
+                                                    Width="22" Height="24" ToolTip.Tip="Renombrar proyecto">
+                                                <TextBlock Text="✎" FontSize="11" Foreground="#8B94A8"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Button>
+                                            <Button Theme="{StaticResource BareButton}" Command="{Binding DeleteCommand}"
+                                                    Width="22" Height="24" ToolTip.Tip="Eliminar proyecto">
+                                                <TextBlock Text="✕" FontSize="11" Foreground="#8B94A8"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Button>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <!-- Sesiones del proyecto -->
+                                    <ItemsControl ItemsSource="{Binding Sessions}" IsVisible="{Binding IsExpanded}" Margin="6,0,0,0">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:SessionViewModel">
+                                                <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,3">
+                                                    <Button Theme="{StaticResource BareButton}"
+                                                            Command="{Binding SelectCommand}">
+                                                        <Border Classes="sessionCard" Classes.active="{Binding IsSelected}">
+                                                            <StackPanel Spacing="2">
+                                                                <TextBlock Text="{Binding Title}" FontSize="12" Foreground="#E6E9F0" TextWrapping="Wrap" />
+                                                                <TextBlock Text="{Binding MetaText}" FontSize="10" Foreground="#7C8599" />
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </Button>
+                                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Spacing="1" Margin="1,0,0,0">
+                                                        <Button Theme="{StaticResource BareButton}" Command="{Binding RenameCommand}"
+                                                                Width="20" Height="22" ToolTip.Tip="Renombrar sesión">
+                                                            <TextBlock Text="✎" FontSize="10" Foreground="#8B94A8"
+                                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                        </Button>
+                                                        <Button Theme="{StaticResource BareButton}" Command="{Binding DeleteCommand}"
+                                                                Width="20" Height="22" ToolTip.Tip="Eliminar sesión">
+                                                            <TextBlock Text="✕" FontSize="10" Foreground="#8B94A8"
+                                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                        </Button>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+
+                                    <!-- Crear sesión en este proyecto -->
+                                    <Button Theme="{StaticResource BareButton}"
+                                            Command="{Binding NewSessionCommand}"
+                                            IsVisible="{Binding IsExpanded}"
+                                            Margin="0,0,0,2">
+                                        <Border Background="#1B202C" BorderBrush="#2A3142" BorderThickness="1" CornerRadius="6" Padding="8,5">
+                                            <TextBlock Text="{Binding NewSessionLabel}" FontSize="11" Foreground="#A9B2C5"
+                                                       HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
+                                        </Border>
+                                    </Button>
+
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <TextBlock Text="El estado de cada proyecto y sus sesiones se guarda en la caché local."
+                               FontSize="10" Foreground="#6B7385" TextWrapping="Wrap" Margin="4,2,4,0" />
+                </StackPanel>
+
+            </StackPanel>
+        </ScrollViewer>
+    </Border>
+</UserControl>

@@ -1,0 +1,211 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Styles.Resources>
+        <!-- Botón sin cromo visual: se usa como contenedor clicable de tarjetas (modos, proyectos, sesiones, pestañas). -->
+        <ControlTheme x:Key="BareButton" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Foreground" Value="#E6E9F0" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <ContentPresenter Name="PART_ContentPresenter"
+                                      Background="{TemplateBinding Background}"
+                                      Content="{TemplateBinding Content}"
+                                      ContentTemplate="{TemplateBinding ContentTemplate}"
+                                      Padding="{TemplateBinding Padding}"
+                                      CornerRadius="{TemplateBinding CornerRadius}"
+                                      HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                      VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover">
+                <Setter Property="Background" Value="#151A24" />
+            </Style>
+        </ControlTheme>
+    </Styles.Resources>
+
+    <!-- Tipografía -->
+    <Style Selector="TextBlock.caption">
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="#7C8599" />
+        <Setter Property="LetterSpacing" Value="1.2" />
+    </Style>
+    <Style Selector="TextBlock.muted">
+        <Setter Property="Foreground" Value="#8B94A8" />
+    </Style>
+    <Style Selector="TextBlock.mono">
+        <Setter Property="FontFamily" Value="DejaVu Sans Mono" />
+        <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="TextBlock.badge">
+        <Setter Property="FontSize" Value="10" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Foreground" Value="#FFFFFF" />
+    </Style>
+
+    <!-- Contenedores -->
+    <Style Selector="Border.card">
+        <Setter Property="Background" Value="#161A24" />
+        <Setter Property="BorderBrush" Value="#252B39" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Padding" Value="12" />
+    </Style>
+    <Style Selector="Border.chip">
+        <Setter Property="Background" Value="#1D2230" />
+        <Setter Property="BorderBrush" Value="#2B3244" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="Padding" Value="9,4" />
+    </Style>
+
+    <!-- Tarjeta de respuesta del asistente en el hilo de chat -->
+    <Style Selector="Border.assistantCard">
+        <Setter Property="Background" Value="#161A24" />
+        <Setter Property="BorderBrush" Value="#252B39" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="Padding" Value="16" />
+    </Style>
+    <Style Selector="Border.assistantCard.error">
+        <Setter Property="Background" Value="#1E1416" />
+        <Setter Property="BorderBrush" Value="#7A2A26" />
+    </Style>
+    <Style Selector="Border.toolrow">
+        <Setter Property="Background" Value="#121620" />
+        <Setter Property="BorderBrush" Value="#222838" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="7" />
+        <Setter Property="Padding" Value="10,7" />
+    </Style>
+
+    <!-- Modos del agente -->
+    <Style Selector="Border.mode">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="9" />
+        <Setter Property="Padding" Value="11,9" />
+    </Style>
+    <Style Selector="Border.mode.active">
+        <Setter Property="Background" Value="#2A181B" />
+        <Setter Property="BorderBrush" Value="#7A2A26" />
+    </Style>
+
+    <!-- Proyectos y sesiones -->
+    <Style Selector="Border.projectCard">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="9" />
+        <Setter Property="Padding" Value="8,7" />
+    </Style>
+    <Style Selector="Border.projectCard.active">
+        <Setter Property="Background" Value="#151A24" />
+        <Setter Property="BorderBrush" Value="#2A3142" />
+    </Style>
+    <Style Selector="Border.sessionCard">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="Padding" Value="8,6" />
+    </Style>
+    <Style Selector="Border.sessionCard.active">
+        <Setter Property="Background" Value="#2A181B" />
+        <Setter Property="BorderBrush" Value="#5A2522" />
+    </Style>
+
+    <!-- Pestañas del panel de inspección -->
+    <Style Selector="Border.tab">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="CornerRadius" Value="7" />
+        <Setter Property="Padding" Value="0,7" />
+    </Style>
+    <Style Selector="Border.tab.active">
+        <Setter Property="Background" Value="#232A3A" />
+    </Style>
+    <Style Selector="Border.tab TextBlock">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="#8B94A8" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.tab.active TextBlock">
+        <Setter Property="Foreground" Value="#FFFFFF" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <!-- Botones de acción -->
+    <Style Selector="Button.primary">
+        <Setter Property="Background" Value="#E23B2E" />
+        <Setter Property="Foreground" Value="#FFFFFF" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="14,8" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="Button.primary:pointerover">
+        <Setter Property="Background" Value="#F04A3D" />
+        <Setter Property="Foreground" Value="#FFFFFF" />
+    </Style>
+    <Style Selector="Button.primary:disabled">
+        <Setter Property="Opacity" Value="0.45" />
+    </Style>
+    <Style Selector="Button.secondary">
+        <Setter Property="Background" Value="#1E2432" />
+        <Setter Property="Foreground" Value="#E6E9F0" />
+        <Setter Property="BorderBrush" Value="#313A4E" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="14,8" />
+        <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="Button.secondary:pointerover">
+        <Setter Property="Background" Value="#262E40" />
+        <Setter Property="Foreground" Value="#FFFFFF" />
+    </Style>
+    <Style Selector="Button.ghost">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="#9AA3B5" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="12,8" />
+        <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="Button.ghost:pointerover">
+        <Setter Property="Background" Value="#1B202C" />
+        <Setter Property="Foreground" Value="#FFFFFF" />
+    </Style>
+
+    <!-- Botón de nueva sesión en modo compacto (pantallas estrechas) -->
+    <Style Selector="Button.newSessionButton.compact">
+        <Setter Property="Padding" Value="10,8" />
+    </Style>
+
+    <!-- Botones para ocultar/mostrar paneles -->
+    <Style Selector="Button.panelToggle">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="#7C8599" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="8,5" />
+    </Style>
+    <Style Selector="Button.panelToggle:pointerover">
+        <Setter Property="Background" Value="#1B202C" />
+        <Setter Property="Foreground" Value="#E6E9F0" />
+    </Style>
+    <Style Selector="Button.panelToggle.active">
+        <Setter Property="Background" Value="#232A3A" />
+        <Setter Property="BorderBrush" Value="#313A4E" />
+        <Setter Property="Foreground" Value="#FFFFFF" />
+    </Style>
+</Styles>

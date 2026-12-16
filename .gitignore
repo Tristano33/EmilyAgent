@@ -1,0 +1,18 @@
+# Salidas de compilación .NET
+bin/
+obj/
+artifacts/
+
+# IDE
+.vs/
+.idea/
+.sharplsp/
+*.user
+*.suo
+
+# Sistema
+.DS_Store
+Thumbs.db
+
+# Logs locales
+*.log

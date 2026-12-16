@@ -1,0 +1,60 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Emily.ViewModels"
+             x:Class="Emily.Views.TopBarView"
+             x:DataType="vm:MainViewModel">
+
+    <Border Background="#12151D" BorderBrush="#232838" BorderThickness="0,0,0,1" Padding="14,0">
+        <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <Button Classes="panelToggle" Classes.active="{Binding IsSidebarVisible}"
+                        Command="{Binding ToggleSidebarCommand}"
+                        Content="☰" FontSize="14" Padding="8,5"
+                        ToolTip.Tip="Mostrar u ocultar la barra lateral" />
+                <Border Width="28" Height="28" CornerRadius="8" Background="#E23B2E">
+                    <TextBlock Text="E" Foreground="White" FontWeight="Bold" FontSize="15"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <TextBlock Text="Emily" FontSize="16" FontWeight="Bold" Foreground="#F0F2F7" VerticalAlignment="Center" />
+                <Border x:Name="TaglineChip" Classes="chip" Padding="8,3" VerticalAlignment="Center">
+                    <TextBlock Text="Laravel · Inertia Vue · Livewire" FontSize="11" Foreground="#A9B2C5" />
+                </Border>
+            </StackPanel>
+
+            <Border Grid.Column="1" Classes="chip" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="12,5"
+                    Margin="10,0">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                    <TextBlock x:Name="ProjectLabel" Text="PROYECTO" FontSize="10" FontWeight="SemiBold" Foreground="#7C8599" VerticalAlignment="Center" />
+                    <TextBlock x:Name="ProjectPathText" Text="{Binding ActiveProjectPath}" Classes="mono" Foreground="#D5DAE5" VerticalAlignment="Center"
+                               MaxWidth="230" TextTrimming="CharacterEllipsis"
+                               ToolTip.Tip="{Binding ActiveProjectPath}" />
+                </StackPanel>
+            </Border>
+
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Border Classes="chip" Background="#14261C" BorderBrush="#235236">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Ellipse Width="7" Height="7" Fill="#3FB950" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding McpStatusText}" FontSize="12" Foreground="#8FDCA0" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+                <Border Classes="chip">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock x:Name="ModelLabel" Text="Modelo" FontSize="11" Foreground="#7C8599" VerticalAlignment="Center" />
+                        <TextBlock x:Name="ModelNameText" Text="{Binding ModelName}" Classes="mono" Foreground="#E6E9F0"
+                                   VerticalAlignment="Center" MaxWidth="170" TextTrimming="CharacterEllipsis"
+                                   ToolTip.Tip="{Binding ModelName}" />
+                        <TextBlock Text="▾" FontSize="11" Foreground="#8B94A8" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+                <Button Classes="panelToggle" Classes.active="{Binding IsInspectorVisible}"
+                        Command="{Binding ToggleInspectorCommand}"
+                        Content="◫" FontSize="14" Padding="8,5"
+                        ToolTip.Tip="Mostrar u ocultar el panel de inspección" />
+                <Button Classes="ghost" Content="⚙" FontSize="15" Padding="9,6"
+                        Command="{Binding ToggleSettingsCommand}"
+                        ToolTip.Tip="Ajustes del proveedor (URL base, modelo, API key)" />
+            </StackPanel>
+        </Grid>
+    </Border>
+</UserControl>

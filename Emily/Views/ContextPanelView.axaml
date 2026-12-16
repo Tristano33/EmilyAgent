@@ -1,0 +1,319 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Emily.ViewModels"
+             xmlns:models="using:Emily.Models"
+             x:Class="Emily.Views.ContextPanelView"
+             x:DataType="vm:MainViewModel">
+
+    <Border Background="#12151D" BorderBrush="#232838" BorderThickness="1,0,0,0">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="14,16" Spacing="14">
+
+                <!-- Pestañas -->
+                <StackPanel Spacing="8">
+                    <TextBlock Classes="caption" Text="INSPECCIÓN" Margin="2,0,0,0" />
+                    <Border Classes="card" Padding="4">
+                        <Grid ColumnDefinitions="*,*,*">
+                            <Button Theme="{StaticResource BareButton}"
+                                    Command="{Binding SelectInspectionTabCommand}" CommandParameter="Context">
+                                <Border Classes="tab" Classes.active="{Binding IsContextTabSelected}">
+                                    <TextBlock Text="Contexto" />
+                                </Border>
+                            </Button>
+                            <Button Grid.Column="1" Theme="{StaticResource BareButton}"
+                                    Command="{Binding SelectInspectionTabCommand}" CommandParameter="Changes">
+                                <Border Classes="tab" Classes.active="{Binding IsChangesTabSelected}">
+                                    <TextBlock Text="Cambios" />
+                                </Border>
+                            </Button>
+                            <Button Grid.Column="2" Theme="{StaticResource BareButton}"
+                                    Command="{Binding SelectInspectionTabCommand}" CommandParameter="Security">
+                                <Border Classes="tab" Classes.active="{Binding IsSecurityTabSelected}">
+                                    <TextBlock Text="Seguridad" />
+                                </Border>
+                            </Button>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+
+                <!-- ══════════ PESTAÑA: CONTEXTO ══════════ -->
+                <StackPanel Spacing="14" IsVisible="{Binding IsContextTabSelected}">
+
+                    <Border Classes="card" IsVisible="{Binding HasActiveProject}">
+                        <StackPanel Spacing="9">
+                            <TextBlock Classes="caption" Text="PROYECTO" FontSize="10" />
+                            <TextBlock Text="{Binding ActiveProject.Path}" Classes="mono" Foreground="#D5DAE5" FontSize="11" TextWrapping="Wrap" />
+                            <StackPanel Spacing="6">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="Laravel" FontSize="12" Foreground="#8B94A8" />
+                                    <TextBlock Grid.Column="1" Text="{Binding ActiveProject.Info.Laravel}" Classes="mono" Foreground="#D5DAE5" />
+                                </Grid>
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="PHP" FontSize="12" Foreground="#8B94A8" />
+                                    <TextBlock Grid.Column="1" Text="{Binding ActiveProject.Info.Php}" Classes="mono" Foreground="#D5DAE5" />
+                                </Grid>
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="Inertia + Vue" FontSize="12" Foreground="#8B94A8" />
+                                    <TextBlock Grid.Column="1" Text="{Binding ActiveProject.Info.InertiaVue}" Classes="mono" Foreground="#D5DAE5" />
+                                </Grid>
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="Livewire" FontSize="12" Foreground="#8B94A8" />
+                                    <TextBlock Grid.Column="1" Text="{Binding ActiveProject.Info.Livewire}" Classes="mono" Foreground="#D5DAE5" />
+                                </Grid>
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="Rama" FontSize="12" Foreground="#8B94A8" />
+                                    <TextBlock Grid.Column="1" Text="{Binding ActiveProject.Info.Branch}" Classes="mono" Foreground="#D5DAE5" />
+                                </Grid>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card" IsVisible="{Binding !HasActiveProject}">
+                        <StackPanel Spacing="6">
+                            <TextBlock Classes="caption" Text="PROYECTO" FontSize="10" />
+                            <TextBlock Text="Sin proyecto abierto. Usa «＋ Abrir proyecto» en la barra lateral."
+                                       FontSize="12" Foreground="#8B94A8" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card">
+                        <StackPanel Spacing="9">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Classes="caption" Text="HERRAMIENTAS Y MCP" FontSize="10" />
+                                <TextBlock Grid.Column="1" Text="{Binding McpToolsCountLabel}" FontSize="10" Foreground="#3FB950" />
+                            </Grid>
+
+                            <TextBlock Classes="caption" Text="SERVIDORES MCP" FontSize="9" Foreground="#7C8599" />
+                            <TextBlock IsVisible="{Binding !HasMcpServers}" Text="Sin servidores MCP configurados. Añádelos en Ajustes (⚙)."
+                                       FontSize="10" Foreground="#6B7385" TextWrapping="Wrap" />
+                            <ItemsControl ItemsSource="{Binding McpServers}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:McpServerViewModel">
+                                        <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,6">
+                                            <Ellipse Width="7" Height="7" Fill="{Binding StatusBrush}" VerticalAlignment="Top" Margin="0,4,0,0" />
+                                            <StackPanel Grid.Column="1" Margin="8,0,0,0" Spacing="1">
+                                                <TextBlock Text="{Binding Name}" Classes="mono" Foreground="#D5DAE5" FontSize="11" TextWrapping="Wrap" />
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <TextBlock Text="{Binding Transport}" FontSize="9" Foreground="#5F687B" />
+                                                    <TextBlock Text="{Binding StatusLabel}" FontSize="9" Foreground="{Binding StatusBrush}" />
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding Error}" IsVisible="{Binding HasError}" FontSize="9" Foreground="#FF8A80" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <ItemsControl ItemsSource="{Binding McpTools}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="models:McpToolInfo">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,8">
+                                            <Ellipse Width="7" Height="7" Fill="{Binding DotBrush}" VerticalAlignment="Center" />
+                                            <StackPanel Grid.Column="1" Margin="9,0,0,0" Spacing="1">
+                                                <TextBlock Text="{Binding Name}" Classes="mono" Foreground="#E6E9F0" FontSize="12" />
+                                                <TextBlock Text="{Binding Description}" FontSize="10" Foreground="#7C8599" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding SourceLabel}" FontSize="9" Foreground="#5F687B" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="2" Text="{Binding StatusGlyph}" Foreground="{Binding StatusBrush}" FontSize="12" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <Button Classes="secondary" Content="Gestionar MCP" FontSize="11" Padding="10,5" HorizontalAlignment="Left"
+                                    Command="{Binding OpenSettingsCommand}" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card">
+                        <StackPanel Spacing="9">
+                            <TextBlock Classes="caption" Text="VERIFICACIONES" FontSize="10" />
+
+                            <TextBlock IsVisible="{Binding !HasVerifications}" Text="Sin verificaciones detectadas."
+                                       FontSize="11" Foreground="#7C8599" TextWrapping="Wrap" />
+
+                            <ItemsControl ItemsSource="{Binding Verifications}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="models:VerificationCheck">
+                                        <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,7">
+                                            <TextBlock Text="{Binding Name}" FontSize="12" Foreground="#D5DAE5" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Result}" FontSize="11" Foreground="{Binding ResultBrush}" MaxWidth="150" TextTrimming="CharacterEllipsis" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <Button Classes="secondary" Content="{Binding VerificationButtonLabel}"
+                                    Command="{Binding RunVerificationCommand}"
+                                    IsEnabled="{Binding VerificationButtonEnabled}"
+                                    FontSize="11" Padding="10,5" HorizontalAlignment="Left" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card">
+                        <StackPanel Spacing="7">
+                            <TextBlock Classes="caption" Text="ARCHIVOS EN CONTEXTO" FontSize="10" />
+                            <TextBlock IsVisible="{Binding !HasContextFiles}" Text="Sin archivos en contexto."
+                                       FontSize="11" Foreground="#7C8599" TextWrapping="Wrap" />
+                            <ItemsControl ItemsSource="{Binding ContextFiles}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="models:ContextFile">
+                                        <TextBlock Text="{Binding Name}" Classes="mono" Foreground="{Binding Foreground}" FontSize="11" Margin="0,0,0,3" TextWrapping="Wrap" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- ══════════ PESTAÑA: CAMBIOS ══════════ -->
+                <StackPanel Spacing="14" IsVisible="{Binding IsChangesTabSelected}">
+
+                    <StackPanel Spacing="8">
+                        <Grid ColumnDefinitions="*,Auto" Margin="2,0,0,0">
+                            <TextBlock Classes="caption" Text="CAMBIOS PROPUESTOS" FontSize="10" />
+                            <TextBlock Grid.Column="1" Text="{Binding ChangedFilesSummary}" FontSize="10" Foreground="#8B94A8" />
+                        </Grid>
+
+                        <Border Classes="card" Padding="4">
+                            <Grid ColumnDefinitions="*,*,*">
+                                <Button Theme="{StaticResource BareButton}"
+                                        Command="{Binding SelectChangeFilterCommand}" CommandParameter="Pending">
+                                    <Border Classes="tab" Classes.active="{Binding IsPendingFilterSelected}" Padding="2,6">
+                                        <TextBlock Text="{Binding PendingFilterLabel}" FontSize="11" />
+                                    </Border>
+                                </Button>
+                                <Button Grid.Column="1" Theme="{StaticResource BareButton}"
+                                        Command="{Binding SelectChangeFilterCommand}" CommandParameter="Applied">
+                                    <Border Classes="tab" Classes.active="{Binding IsAppliedFilterSelected}" Padding="2,6">
+                                        <TextBlock Text="{Binding AppliedFilterLabel}" FontSize="11" />
+                                    </Border>
+                                </Button>
+                                <Button Grid.Column="2" Theme="{StaticResource BareButton}"
+                                        Command="{Binding SelectChangeFilterCommand}" CommandParameter="History">
+                                    <Border Classes="tab" Classes.active="{Binding IsHistoryFilterSelected}" Padding="2,6">
+                                        <TextBlock Text="{Binding HistoryFilterLabel}" FontSize="11" />
+                                    </Border>
+                                </Button>
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+
+                    <Border Classes="card">
+                        <StackPanel Spacing="9">
+                            <TextBlock IsVisible="{Binding !HasVisibleChangeProposals}"
+                                       Text="{Binding ChangeFilterEmptyText}"
+                                       FontSize="12" Foreground="#8B94A8" TextWrapping="Wrap" />
+
+                            <ItemsControl ItemsSource="{Binding ChangeProposals}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:ChangeProposalViewModel">
+                                        <Border Background="#0E1118" BorderBrush="#222838" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
+                                            <StackPanel Spacing="5">
+                                                <Grid ColumnDefinitions="*,Auto">
+                                                    <TextBlock Text="{Binding FilePath}" Classes="mono" Foreground="#8FBFFF" FontSize="11" TextWrapping="Wrap" Margin="0,0,8,0" />
+                                                    <Border Grid.Column="1" Background="#1B2233" CornerRadius="4" Padding="6,1" VerticalAlignment="Top">
+                                                        <TextBlock Text="{Binding StatusLabel}" FontSize="10" Foreground="{Binding StatusBrush}" FontWeight="SemiBold" />
+                                                    </Border>
+                                                </Grid>
+                                                <WrapPanel Orientation="Horizontal">
+                                                    <TextBlock Text="{Binding KindLabel}" FontSize="10" Foreground="#8B94A8" Margin="0,0,8,0" />
+                                                    <TextBlock Text="{Binding AddedLabel}" Classes="mono" Foreground="#3FB950" FontSize="11" Margin="0,0,8,0" />
+                                                    <TextBlock Text="{Binding RemovedLabel}" Classes="mono" Foreground="#F85149" FontSize="11" />
+                                                </WrapPanel>
+                                                <TextBlock Text="{Binding Note}" IsVisible="{Binding HasNote}" FontSize="11" Foreground="#9AA3B5" TextWrapping="Wrap" />
+                                                <WrapPanel Orientation="Horizontal">
+                                                    <Button Classes="secondary" Content="Revisar" Command="{Binding ShowDiffCommand}" FontSize="11" Padding="8,4" Margin="0,0,6,5" />
+                                                    <Button Classes="primary" Content="Aplicar" Command="{Binding ApplyCommand}" IsVisible="{Binding CanApply}" FontSize="11" Padding="8,4" Margin="0,0,6,5" />
+                                                    <Button Classes="secondary" Content="Descartar" Command="{Binding DiscardCommand}" IsVisible="{Binding CanDiscard}" FontSize="11" Padding="8,4" Margin="0,0,6,5" />
+                                                    <Button Classes="secondary" Content="Revertir" Command="{Binding RevertCommand}" IsVisible="{Binding CanRevert}" FontSize="11" Padding="8,4" Margin="0,0,0,5" />
+                                                </WrapPanel>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card">
+                        <StackPanel Spacing="9">
+                            <TextBlock Classes="caption" Text="APLICACIÓN" FontSize="10" />
+                            <TextBlock Text="Los cambios no se escriben en el proyecto hasta que apruebes el diff. Cada archivo se guarda con copia de seguridad para poder revertir."
+                                       FontSize="12" Foreground="#9AA3B5" TextWrapping="Wrap" />
+                            <WrapPanel Orientation="Horizontal">
+                                <Button Classes="primary" Content="{Binding ApplyPendingLabel}"
+                                        Command="{Binding ApplyAllChangesCommand}"
+                                        IsEnabled="{Binding CanApplyPendingChanges}"
+                                        FontSize="12" Padding="12,6" Margin="0,0,8,6" />
+                                <Button Classes="secondary" Content="Revisar ventana"
+                                        Command="{Binding OpenChangeReviewCommand}"
+                                        IsEnabled="{Binding HasChangeProposals}"
+                                        FontSize="12" Padding="12,6" Margin="0,0,0,6" />
+                            </WrapPanel>
+                            <Border IsVisible="{Binding HasChangesStatus}"
+                                    Background="{Binding ChangesStatusBackground}"
+                                    BorderBrush="{Binding ChangesStatusBorderBrush}"
+                                    BorderThickness="1" CornerRadius="8" Padding="9,7">
+                                <TextBlock Text="{Binding ChangesStatusMessage}" FontSize="11"
+                                           Foreground="{Binding ChangesStatusForeground}" TextWrapping="Wrap" />
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- ══════════ PESTAÑA: SEGURIDAD ══════════ -->
+                <StackPanel Spacing="14" IsVisible="{Binding IsSecurityTabSelected}">
+
+                    <Border Classes="card">
+                        <StackPanel Spacing="9">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Classes="caption" Text="HALLAZGOS DE SEGURIDAD" FontSize="10" />
+                                <TextBlock Grid.Column="1" Text="{Binding SecurityFindingsSummary}" FontSize="10" Foreground="#FF8A80" />
+                            </Grid>
+
+                            <TextBlock IsVisible="{Binding !HasSecurityFindings}"
+                                       Text="{Binding SecurityEmptyText}"
+                                       FontSize="12" Foreground="#8B94A8" TextWrapping="Wrap" />
+
+                            <ItemsControl ItemsSource="{Binding SecurityFindings}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="models:SecurityFinding">
+                                        <Border Background="{Binding CardBackground}" BorderBrush="{Binding CardBorder}" BorderThickness="1"
+                                                CornerRadius="8" Padding="11,8" Margin="0,0,0,8">
+                                            <StackPanel Spacing="2">
+                                                <Grid ColumnDefinitions="Auto,*">
+                                                    <Border Background="{Binding SeverityBackground}" CornerRadius="4" Padding="6,1"
+                                                            VerticalAlignment="Top" Margin="0,0,8,0">
+                                                        <TextBlock Classes="badge" Text="{Binding Severity}" />
+                                                    </Border>
+                                                    <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="12" FontWeight="SemiBold"
+                                                               Foreground="#F0F2F7" TextWrapping="Wrap" />
+                                                </Grid>
+                                                <TextBlock Text="{Binding Location}" Classes="mono" Foreground="#A9A2B5" FontSize="11" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <Button Classes="primary" Content="{Binding SecurityButtonLabel}"
+                                    Command="{Binding ScanSecurityCommand}"
+                                    IsEnabled="{Binding SecurityButtonEnabled}"
+                                    FontSize="12" Padding="12,6" HorizontalAlignment="Left" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card">
+                        <StackPanel Spacing="9">
+                            <TextBlock Classes="caption" Text="SANITIZACIÓN" FontSize="10" />
+                            <TextBlock Text="Revisa validación con Form Requests, autorización con Policies/Gates, escape de salida en Vue (evita v-html) y listas blancas en modelos ($fillable)."
+                                       FontSize="12" Foreground="#9AA3B5" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+            </StackPanel>
+        </ScrollViewer>
+    </Border>
+</UserControl>

@@ -1,0 +1,219 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Emily.ViewModels"
+             xmlns:controls="using:Emily.Controls"
+             x:Class="Emily.Views.ChatPanelView"
+             x:DataType="vm:MainViewModel">
+
+    <Grid RowDefinitions="Auto,*,Auto">
+
+        <!-- Cabecera de sesión -->
+        <Border Grid.Row="0" BorderBrush="#232838" BorderThickness="0,0,0,1" Padding="22,13">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="3" VerticalAlignment="Center">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="{Binding ActiveSessionTitle}" FontSize="16" FontWeight="SemiBold" Foreground="#F0F2F7"
+                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <Border Grid.Column="1" Background="#2A181B" BorderBrush="#7A2A26" BorderThickness="1" CornerRadius="10"
+                                Padding="8,2" VerticalAlignment="Center" Margin="9,0,0,0">
+                            <TextBlock Text="{Binding ActiveSessionModeLabel}" FontSize="10" Foreground="#FF8A80" FontWeight="SemiBold" />
+                        </Border>
+                    </Grid>
+                    <TextBlock Text="{Binding ActiveSessionSubtitle}" FontSize="12" Foreground="#8B94A8"
+                               TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <Button x:Name="NewSessionButton" Grid.Column="1" Classes="secondary newSessionButton"
+                        Command="{Binding NewSessionInActiveProjectCommand}"
+                        IsEnabled="{Binding HasActiveProject}"
+                        VerticalAlignment="Center" Margin="12,0,0,0"
+                        ToolTip.Tip="Crear una nueva sesión en el proyecto activo">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <TextBlock Text="＋" FontSize="13" VerticalAlignment="Center" />
+                        <TextBlock x:Name="NewSessionButtonLabel" Text="Nueva sesión" FontSize="13" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </Border>
+
+        <!-- Hilo de mensajes -->
+        <Grid Grid.Row="1">
+            <ScrollViewer x:Name="ChatScrollViewer" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="22,18" Spacing="16" MaxWidth="920" HorizontalAlignment="Stretch">
+                    <ItemsControl ItemsSource="{Binding ActiveSession.Messages}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Spacing="16" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ChatMessageViewModel">
+                                <Grid>
+                                    <!-- Mensaje del usuario -->
+                                    <StackPanel IsVisible="{Binding IsUser}" HorizontalAlignment="Right" Spacing="4" MaxWidth="640">
+                                        <TextBlock Text="{Binding AuthorTimeLabel}" FontSize="10" Foreground="#6B7385"
+                                                   HorizontalAlignment="Right" Margin="0,0,4,0" />
+                                        <Border Background="#222A3B" BorderBrush="#333D55" BorderThickness="1"
+                                                CornerRadius="12,12,4,12" Padding="14,11">
+                                            <SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap"
+                                                                 FontSize="13" Foreground="#E6E9F0" />
+                                        </Border>
+                                    </StackPanel>
+
+                                    <!-- Respuesta del agente -->
+                                    <Border IsVisible="{Binding IsAssistant}" Classes="assistantCard" Classes.error="{Binding IsError}">
+                                        <StackPanel Spacing="10">
+                                            <StackPanel Orientation="Horizontal" Spacing="9">
+                                                <Border Width="26" Height="26" CornerRadius="7" Background="#E23B2E">
+                                                    <TextBlock Text="E" Foreground="White" FontWeight="Bold" FontSize="13"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                                <TextBlock Text="Emily" FontWeight="SemiBold" FontSize="13" Foreground="#F0F2F7"
+                                                           VerticalAlignment="Center" />
+                                                <Border Background="#1B2233" CornerRadius="9" Padding="7,2" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding AssistantBadgeLabel}" FontSize="10" Foreground="#8FBFFF" />
+                                                </Border>
+                                                <TextBlock Text="{Binding TimeLabel}" FontSize="10" Foreground="#6B7385"
+                                                           VerticalAlignment="Center" />
+                                            </StackPanel>
+
+                                            <!-- Llamadas a herramientas del agente -->
+                                            <ItemsControl ItemsSource="{Binding ToolCalls}" IsVisible="{Binding HasToolCalls}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <StackPanel Spacing="6" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:ToolCallViewModel">
+                                                        <Border Classes="toolrow">
+                                                            <StackPanel Spacing="4">
+                                                                <Grid ColumnDefinitions="Auto,*,Auto">
+                                                                    <TextBlock Text="⚙" FontSize="11" Foreground="#8FBFFF" VerticalAlignment="Center" />
+                                                                    <TextBlock Grid.Column="1" Text="{Binding Name}" Classes="mono"
+                                                                               Foreground="#D5DAE5" FontSize="11" Margin="6,0,0,0"
+                                                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                                    <TextBlock Grid.Column="2" Text="{Binding StatusText}"
+                                                                               Foreground="{Binding StatusBrush}" FontSize="10"
+                                                                               FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                                </Grid>
+                                                                <TextBlock Text="{Binding ArgumentsPreview}" Classes="mono"
+                                                                           FontSize="10" Foreground="#7C8599" TextWrapping="Wrap"
+                                                                           IsVisible="{Binding HasArguments}" />
+                                                                <StackPanel IsVisible="{Binding HasResult}" Spacing="3">
+                                                                    <ScrollViewer MaxHeight="{Binding ResultMaxHeight}"
+                                                                                  VerticalScrollBarVisibility="Auto"
+                                                                                  HorizontalScrollBarVisibility="Disabled">
+                                                                        <SelectableTextBlock Text="{Binding ResultPreview}" FontSize="11"
+                                                                                             Foreground="#A9B2C5" TextWrapping="Wrap" />
+                                                                    </ScrollViewer>
+                                                                    <Button Classes="ghost" Content="{Binding ExpandToggleLabel}"
+                                                                            IsVisible="{Binding HasLongResult}"
+                                                                            Command="{Binding ToggleExpandedCommand}"
+                                                                            FontSize="10" Padding="4,2" HorizontalAlignment="Left" />
+                                                                </StackPanel>
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+
+                                            <controls:MarkdownView Text="{Binding Text}" />
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Estado vacío -->
+            <StackPanel IsVisible="{Binding IsChatEmpty}" VerticalAlignment="Center" HorizontalAlignment="Center"
+                        Spacing="12" Margin="32" MaxWidth="480">
+                <Border Width="44" Height="44" CornerRadius="12" Background="#E23B2E" HorizontalAlignment="Center">
+                    <TextBlock Text="E" Foreground="White" FontWeight="Bold" FontSize="20"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <TextBlock Text="{Binding EmptyChatTitle}" FontSize="18" FontWeight="SemiBold" Foreground="#F0F2F7"
+                           HorizontalAlignment="Center" />
+                <TextBlock TextWrapping="Wrap" TextAlignment="Center" FontSize="13" Foreground="#8B94A8"
+                           Text="{Binding EmptyChatDescription}" />
+            </StackPanel>
+        </Grid>
+
+        <!-- Composer -->
+        <Border Grid.Row="2" BorderBrush="#232838" BorderThickness="0,1,0,0" Background="#12151D" Padding="22,12">
+            <Border Background="#181C27" BorderBrush="#2A3142" BorderThickness="1" CornerRadius="12" Padding="12">
+                <StackPanel Spacing="8">
+                    <!-- Adjuntos al contexto: se envuelven según el ancho disponible -->
+                    <ItemsControl ItemsSource="{Binding Attachments}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:AttachmentViewModel">
+                                <Border Classes="chip" Padding="8,3" Margin="0,0,6,5" MaxWidth="280">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <TextBlock Text="{Binding DisplayText}" FontSize="11" Foreground="#A9B2C5"
+                                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                        <Button Theme="{StaticResource BareButton}"
+                                                Command="{Binding RemoveCommand}"
+                                                Width="16" Height="16" CornerRadius="4"
+                                                HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                ToolTip.Tip="Quitar del contexto">
+                                            <TextBlock Text="×" FontSize="12" Foreground="#8B94A8"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Button>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <!-- Menú inline para añadir adjuntos -->
+                    <Border IsVisible="{Binding IsAttachMenuOpen}"
+                            Background="#141822" BorderBrush="#2A3142" BorderThickness="1" CornerRadius="8" Padding="9,7">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="AÑADIR AL CONTEXTO" FontSize="10" FontWeight="SemiBold" Foreground="#7C8599" LetterSpacing="1" />
+                            <WrapPanel Orientation="Horizontal">
+                                <Button Classes="secondary" Content="＋ Archivo"
+                                        Command="{Binding AttachCommand}" CommandParameter="Archivo"
+                                        FontSize="11" Padding="10,5" Margin="0,0,6,4" />
+                                <Button Classes="secondary" Content="＋ Carpeta"
+                                        Command="{Binding AttachCommand}" CommandParameter="Carpeta"
+                                        FontSize="11" Padding="10,5" Margin="0,0,6,4" />
+                                <Button Classes="secondary" Content="＋ Componente"
+                                        Command="{Binding AttachCommand}" CommandParameter="Componente"
+                                        FontSize="11" Padding="10,5" Margin="0,0,0,4" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBox x:Name="ComposerBox"
+                             Text="{Binding ComposerText, Mode=TwoWay}"
+                             KeyDown="OnComposerKeyDown"
+                             PlaceholderText="Pide un desarrollo, refactor o auditoría de sanitización…"
+                             AcceptsReturn="True" TextWrapping="Wrap" MinHeight="54" MaxHeight="160"
+                             Background="Transparent" BorderThickness="0"
+                             Foreground="#E6E9F0" FontSize="13" Padding="4,2" />
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="{Binding ComposerHint}"
+                                   FontSize="11" Foreground="#6B7385" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="8,0,0,0">
+                            <Button Classes="ghost" Content="Adjuntar" FontSize="12" Padding="10,7"
+                                    Command="{Binding ToggleAttachMenuCommand}"
+                                    ToolTip.Tip="Añadir archivo, carpeta o componente al contexto" />
+                            <Button x:Name="SendButton" Classes="primary" Content="Enviar  ↑" FontSize="12" Padding="14,7"
+                                    Command="{Binding SendMessageCommand}"
+                                    IsEnabled="{Binding CanSend}"
+                                    ToolTip.Tip="Enviar mensaje (Enter)" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </Border>
+    </Grid>
+</UserControl>
