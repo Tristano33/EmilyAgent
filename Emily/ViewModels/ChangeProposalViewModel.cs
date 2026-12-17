@@ -34,7 +34,7 @@ public sealed class ChangeProposalViewModel : ViewModelBase
     };
     public string AddedLabel => $"+{_model.AddedLines}";
     public string RemovedLabel => $"−{_model.RemovedLines}";
-    public string KindLabel => _model.ExistedBefore ? "modificado" : "nuevo";
+    public string KindLabel => _model.IsDeletion ? "eliminado" : _model.ExistedBefore ? "modificado" : "nuevo";
     public bool HasNote => !string.IsNullOrWhiteSpace(Note);
     public bool CanApply => _model.Status == ChangeProposalStatus.Pending;
     public bool CanDiscard => _model.Status == ChangeProposalStatus.Pending;

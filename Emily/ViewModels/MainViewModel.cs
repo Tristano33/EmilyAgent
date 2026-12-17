@@ -1028,16 +1028,46 @@ public partial class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(SecurityEmptyText));
     }
 
+    private void EnsureLegacyChangesMigrated(ProjectViewModel project)
+    {
+        if (project.Sessions.Count == 0 || !_legacyChangesMigratedProjects.Add(project.Id))
+            return;
+
+        try
+        {
+            var activeId = ActiveSession is not null &&
+                project.Sessions.Any(s => string.Equals(s.Id, ActiveSession.Id, StringComparison.Ordinal))
+                    ? ActiveSession.Id
+                    : null;
+            var defaultSessionId = activeId ?? project.Sessions.FirstOrDefault()?.Id;
+            _changeProposals.MigrateLegacy(project.Id, defaultSessionId);
+        }
+        catch
+        {
+            // La migración es best-effort; las propuestas existentes siguen en su archivo legado.
+        }
+    }
+
     private void ReloadProposals(ProjectViewModel? project)
     {
         _allProposals.Clear();
 
         if (project is not null)
         {
+            EnsureLegacyChangesMigrated(project);
+
+            var activeSessionId = ActiveSession is not null &&
+                project.Sessions.Any(s => string.Equals(s.Id, ActiveSession.Id, StringComparison.Ordinal))
+                    ? ActiveSession.Id
+                    : null;
+
             IReadOnlyList<ChangeProposal> proposals;
             try
             {
-                proposals = _changeProposals.GetProposals(project.Id);
+                // Cada sesión lee solo su propia caché de cambios.
+                proposals = activeSessionId is null
+                    ? []
+                    : _changeProposals.GetProposals(project.Id, activeSessionId);
             }
             catch
             {
@@ -1046,6 +1076,9 @@ public partial class MainViewModel : ViewModelBase
 
             foreach (var proposal in proposals)
             {
+                if (!string.Equals(proposal.SessionId, activeSessionId, StringComparison.Ordinal))
+                    continue;
+
                 _allProposals.Add(new ChangeProposalViewModel(
                     proposal,
                     item => RequestReviewChanges(item.Id),
@@ -1629,7 +1662,8 @@ public partial class MainViewModel : ViewModelBase
             project.Name,
             project.Model.Path,
             _changeProposals,
-            proposalId);
+            proposalId,
+            ActiveSession?.Id);
     }
 
     /// <summary>Recarga las propuestas cuando cambiaron desde la ventana de revisión.</summary>
@@ -1830,7 +1864,7 @@ public partial class MainViewModel : ViewModelBase
         var isError = false;
         try
         {
-            _changeProposals.Apply(project.Id, project.Model.Path, proposal.Id);
+            _changeProposals.Apply(project.Id, project.Model.Path, proposal.Id, ActiveSession?.Id);
             message = $"Cambio aplicado: {proposal.FilePath}";
         }
         catch (Exception ex)
@@ -1853,7 +1887,7 @@ public partial class MainViewModel : ViewModelBase
         var isError = false;
         try
         {
-            _changeProposals.Discard(project.Id, proposal.Id);
+            _changeProposals.Discard(project.Id, proposal.Id, ActiveSession?.Id);
             message = $"Cambio descartado: {proposal.FilePath}";
         }
         catch (Exception ex)
@@ -1895,7 +1929,7 @@ public partial class MainViewModel : ViewModelBase
         var isError = false;
         try
         {
-            _changeProposals.Revert(project.Id, project.Model.Path, proposalId);
+            _changeProposals.Revert(project.Id, project.Model.Path, proposalId, ActiveSession?.Id);
             message = $"Cambio revertido: {filePath}";
         }
         catch (Exception ex)
@@ -1944,7 +1978,7 @@ public partial class MainViewModel : ViewModelBase
             var filePath = _allProposals.FirstOrDefault(p => string.Equals(p.Id, proposalId, StringComparison.Ordinal))?.FilePath ?? proposalId;
             try
             {
-                _changeProposals.Apply(project.Id, project.Model.Path, proposalId);
+                _changeProposals.Apply(project.Id, project.Model.Path, proposalId, ActiveSession?.Id);
                 applied++;
             }
             catch (Exception ex)

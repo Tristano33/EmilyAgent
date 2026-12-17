@@ -12,7 +12,8 @@ using Emily.Services.Platform;
 namespace Emily.Services.Changes;
 
 /// <summary>
-/// Gestiona propuestas de cambio por proyecto en &lt;config&gt;/projects/&lt;id&gt;/changes.json,
+/// Gestiona propuestas de cambio con caché independiente por sesión en
+/// &lt;config&gt;/projects/&lt;id&gt;/sessions/&lt;sessionId&gt;/changes.json,
 /// con copias de seguridad en backups/ y aplicación/reversión atómicas.
 /// </summary>
 public sealed class JsonChangeProposalService : IChangeProposalService
@@ -37,23 +38,25 @@ public sealed class JsonChangeProposalService : IChangeProposalService
         _projectsRoot = Path.Combine(root, "projects");
     }
 
-    public string ChangesFilePath(string projectId) =>
-        Path.Combine(ProjectDirectory(projectId), "changes.json");
+    public string ChangesFilePath(string projectId, string? sessionId = null) =>
+        Path.Combine(SessionDirectory(projectId, sessionId), "changes.json");
 
-    public string BackupsDirectory(string projectId) =>
-        Path.Combine(ProjectDirectory(projectId), "backups");
+    public string BackupsDirectory(string projectId, string? sessionId = null) =>
+        Path.Combine(SessionDirectory(projectId, sessionId), "backups");
 
     public ChangeProposal Propose(
         string projectId,
         string projectPath,
         string filePath,
         string proposedContent,
-        string? note = null)
+        string? note = null,
+        string? sessionId = null)
     {
         var proposals = ProposeBatch(
             projectId,
             projectPath,
-            [new ChangeProposalDraft(filePath, proposedContent ?? "", note)]);
+            [new ChangeProposalDraft(filePath, proposedContent ?? "", note)],
+            sessionId: sessionId);
         return proposals[0];
     }
 
@@ -61,12 +64,15 @@ public sealed class JsonChangeProposalService : IChangeProposalService
         string projectId,
         string projectPath,
         IReadOnlyList<ChangeProposalDraft> files,
-        string? groupTitle = null)
+        string? groupTitle = null,
+        string? sessionId = null)
     {
         lock (_sync)
         {
             if (files is null || files.Count == 0)
                 throw new InvalidOperationException("No hay archivos que proponer.");
+
+            var normalizedSessionId = (sessionId ?? "").Trim();
 
             var root = PathResolver.ResolveProjectPath(projectPath);
             if (!Directory.Exists(root))
@@ -90,11 +96,17 @@ public sealed class JsonChangeProposalService : IChangeProposalService
                 if (!seenPaths.Add(fullPath))
                     throw new InvalidOperationException($"Archivo duplicado en la propuesta: {filePath}");
 
-                var proposedContent = draft.Content ?? "";
                 var existedBefore = File.Exists(fullPath);
                 var originalContent = existedBefore ? File.ReadAllText(fullPath) : "";
+                var isDeletion = draft.IsDeletion;
+                var proposedContent = isDeletion ? "" : draft.Content ?? "";
 
-                if (existedBefore && string.Equals(originalContent, proposedContent, StringComparison.Ordinal))
+                if (isDeletion)
+                {
+                    if (!existedBefore)
+                        throw new InvalidOperationException($"No se puede borrar un archivo que no existe: {filePath}");
+                }
+                else if (existedBefore && string.Equals(originalContent, proposedContent, StringComparison.Ordinal))
                 {
                     throw new InvalidOperationException(isBatch
                         ? $"El contenido propuesto es idéntico al archivo actual: {filePath}"
@@ -108,12 +120,14 @@ public sealed class JsonChangeProposalService : IChangeProposalService
                 {
                     Id = "chg_" + Guid.NewGuid().ToString("N")[..8],
                     ProjectId = projectId,
+                    SessionId = normalizedSessionId,
                     FilePath = relativePath,
                     Note = (draft.Note ?? "").Trim(),
                     GroupId = groupId,
                     GroupTitle = title,
                     Status = ChangeProposalStatus.Pending,
                     ExistedBefore = existedBefore,
+                    IsDeletion = isDeletion,
                     OriginalContent = originalContent,
                     ProposedContent = proposedContent,
                     OriginalHash = existedBefore ? ComputeHash(originalContent) : "",
@@ -123,26 +137,27 @@ public sealed class JsonChangeProposalService : IChangeProposalService
                 });
             }
 
-            var proposals = LoadUnsafe(projectId);
+            var proposals = LoadUnsafe(projectId, normalizedSessionId);
             proposals.InsertRange(0, built);
-            SaveUnsafe(projectId, proposals);
+            SaveUnsafe(projectId, normalizedSessionId, proposals);
             return built;
         }
     }
 
-    public IReadOnlyList<ChangeProposal> GetProposals(string projectId)
+    public IReadOnlyList<ChangeProposal> GetProposals(string projectId, string? sessionId = null)
     {
         lock (_sync)
         {
-            return LoadUnsafe(projectId);
+            return LoadUnsafe(projectId, sessionId);
         }
     }
 
-    public ChangeProposal Apply(string projectId, string projectPath, string proposalId)
+    public ChangeProposal Apply(string projectId, string projectPath, string proposalId, string? sessionId = null)
     {
         lock (_sync)
         {
-            var proposals = LoadUnsafe(projectId);
+            var effectiveSession = ResolveSessionForProposal(projectId, proposalId, sessionId);
+            var proposals = LoadUnsafe(projectId, effectiveSession);
             var proposal = Find(proposals, proposalId);
             if (proposal.Status != ChangeProposalStatus.Pending)
                 throw new InvalidOperationException("El cambio ya no está pendiente de aplicar.");
@@ -168,42 +183,47 @@ public sealed class JsonChangeProposalService : IChangeProposalService
             string? backupFileName = null;
             if (proposal.ExistedBefore)
             {
-                var backupsDirectory = BackupsDirectory(projectId);
+                var backupsDirectory = BackupsDirectory(projectId, effectiveSession);
                 Directory.CreateDirectory(backupsDirectory);
                 backupFileName = $"{Sanitize(proposal.Id)}_{Path.GetFileName(fullPath)}.bak";
                 File.WriteAllText(Path.Combine(backupsDirectory, backupFileName), proposal.OriginalContent, Utf8NoBom);
             }
 
-            WriteAtomic(fullPath, proposal.ProposedContent);
+            if (proposal.IsDeletion)
+                File.Delete(fullPath);
+            else
+                WriteAtomic(fullPath, proposal.ProposedContent);
 
             proposal.Status = ChangeProposalStatus.Applied;
             proposal.AppliedAt = DateTimeOffset.Now;
             proposal.BackupFile = backupFileName;
-            SaveUnsafe(projectId, proposals);
+            SaveUnsafe(projectId, effectiveSession, proposals);
             return proposal;
         }
     }
 
-    public ChangeProposal Discard(string projectId, string proposalId)
+    public ChangeProposal Discard(string projectId, string proposalId, string? sessionId = null)
     {
         lock (_sync)
         {
-            var proposals = LoadUnsafe(projectId);
+            var effectiveSession = ResolveSessionForProposal(projectId, proposalId, sessionId);
+            var proposals = LoadUnsafe(projectId, effectiveSession);
             var proposal = Find(proposals, proposalId);
             if (proposal.Status != ChangeProposalStatus.Pending)
                 throw new InvalidOperationException("Solo se pueden descartar cambios pendientes.");
 
             proposal.Status = ChangeProposalStatus.Discarded;
-            SaveUnsafe(projectId, proposals);
+            SaveUnsafe(projectId, effectiveSession, proposals);
             return proposal;
         }
     }
 
-    public ChangeProposal Revert(string projectId, string projectPath, string proposalId)
+    public ChangeProposal Revert(string projectId, string projectPath, string proposalId, string? sessionId = null)
     {
         lock (_sync)
         {
-            var proposals = LoadUnsafe(projectId);
+            var effectiveSession = ResolveSessionForProposal(projectId, proposalId, sessionId);
+            var proposals = LoadUnsafe(projectId, effectiveSession);
             var proposal = Find(proposals, proposalId);
             if (proposal.Status != ChangeProposalStatus.Applied)
                 throw new InvalidOperationException("Solo se pueden revertir cambios aplicados.");
@@ -219,7 +239,7 @@ public sealed class JsonChangeProposalService : IChangeProposalService
                 if (!string.Equals(ComputeHash(current), proposedHash, StringComparison.Ordinal))
                     throw new InvalidOperationException("El archivo cambió después de aplicar el cambio; no se revierte automáticamente.");
             }
-            else if (proposal.ExistedBefore)
+            else if (proposal.ExistedBefore && !proposal.IsDeletion)
             {
                 throw new InvalidOperationException("El archivo aplicado ya no existe; no se puede revertir automáticamente.");
             }
@@ -229,7 +249,7 @@ public sealed class JsonChangeProposalService : IChangeProposalService
                 var restoreContent = proposal.OriginalContent;
                 if (!string.IsNullOrWhiteSpace(proposal.BackupFile))
                 {
-                    var backupPath = Path.Combine(BackupsDirectory(projectId), proposal.BackupFile);
+                    var backupPath = Path.Combine(BackupsDirectory(projectId, effectiveSession), proposal.BackupFile);
                     if (File.Exists(backupPath))
                         restoreContent = File.ReadAllText(backupPath);
                 }
@@ -242,8 +262,88 @@ public sealed class JsonChangeProposalService : IChangeProposalService
             }
 
             proposal.Status = ChangeProposalStatus.Reverted;
-            SaveUnsafe(projectId, proposals);
+            SaveUnsafe(projectId, effectiveSession, proposals);
             return proposal;
+        }
+    }
+
+    /// <summary>
+    /// Migra las propuestas guardadas en el archivo antiguo del proyecto
+    /// (&lt;project&gt;/changes.json) a la caché de su sesión.
+    /// </summary>
+    public void MigrateLegacy(string projectId, string? defaultSessionId)
+    {
+        lock (_sync)
+        {
+            var projectDir = ProjectDirectory(projectId);
+            var legacyPath = Path.Combine(projectDir, "changes.json");
+            if (!File.Exists(legacyPath))
+                return;
+
+            var legacy = TryLoadFile(legacyPath);
+            if (legacy is null || legacy.Count == 0)
+                return;
+
+            var legacyBackups = Path.Combine(projectDir, "backups");
+            var migrated = 0;
+            var assigned = 0;
+
+            foreach (var proposal in legacy)
+            {
+                if (string.IsNullOrWhiteSpace(proposal.SessionId))
+                {
+                    if (string.IsNullOrWhiteSpace(defaultSessionId))
+                        continue;
+
+                    proposal.SessionId = defaultSessionId.Trim();
+                    assigned++;
+                }
+
+                var sid = proposal.SessionId.Trim();
+                var sessionProposals = LoadUnsafe(projectId, sid);
+                if (!sessionProposals.Any(p => string.Equals(p.Id, proposal.Id, StringComparison.Ordinal)))
+                {
+                    sessionProposals.Insert(0, proposal);
+                    migrated++;
+                }
+
+                // Mover la copia de seguridad antigua a la carpeta de backups de la sesión.
+                if (!string.IsNullOrWhiteSpace(proposal.BackupFile))
+                {
+                    var source = Path.Combine(legacyBackups, proposal.BackupFile);
+                    if (File.Exists(source))
+                    {
+                        var destinationDir = BackupsDirectory(projectId, sid);
+                        Directory.CreateDirectory(destinationDir);
+                        var destination = Path.Combine(destinationDir, proposal.BackupFile);
+                        if (!File.Exists(destination))
+                            File.Copy(source, destination, overwrite: true);
+                    }
+                }
+
+                SaveUnsafe(projectId, sid, sessionProposals);
+            }
+
+            if (legacy.Any(p => string.IsNullOrWhiteSpace(p.SessionId)))
+                return;
+
+            // Todas las propuestas antiguas ya viven en su sesión: se archiva el archivo legado.
+            try
+            {
+                File.Move(legacyPath, legacyPath + ".migrated", overwrite: true);
+                var legacyBackup = Path.Combine(projectDir, "changes.bak.json");
+                if (File.Exists(legacyBackup))
+                    File.Move(legacyBackup, legacyBackup + ".migrated", overwrite: true);
+                if (Directory.Exists(legacyBackups))
+                    Directory.Delete(legacyBackups, recursive: true);
+            }
+            catch
+            {
+                // Si archivar falla, las propuestas ya están copiadas en sus sesiones y el legado se ignorará.
+            }
+
+            _ = migrated;
+            _ = assigned;
         }
     }
 
@@ -253,6 +353,34 @@ public sealed class JsonChangeProposalService : IChangeProposalService
             proposal.ExistedBefore ? proposal.OriginalContent : "",
             proposal.ProposedContent,
             proposal.ExistedBefore);
+
+    private string ResolveSessionForProposal(string projectId, string proposalId, string? sessionId)
+    {
+        if (!string.IsNullOrWhiteSpace(sessionId))
+            return sessionId.Trim();
+
+        // Compatibilidad: buscar en la caché antigua y, si no está, en las sesiones del proyecto.
+        if (LoadUnsafe(projectId, null).Any(p => string.Equals(p.Id, proposalId, StringComparison.Ordinal)))
+            return "";
+
+        var sessionsDir = Path.Combine(ProjectDirectory(projectId), "sessions");
+        if (Directory.Exists(sessionsDir))
+        {
+            foreach (var directory in Directory.EnumerateDirectories(sessionsDir))
+            {
+                var candidate = Path.GetFileName(directory);
+                var path = Path.Combine(directory, "changes.json");
+                if (!File.Exists(path))
+                    continue;
+
+                var list = TryLoadFile(path);
+                if (list is not null && list.Any(p => string.Equals(p.Id, proposalId, StringComparison.Ordinal)))
+                    return candidate;
+            }
+        }
+
+        return "";
+    }
 
     private static ChangeProposal Find(IReadOnlyList<ChangeProposal> proposals, string proposalId) =>
         proposals.FirstOrDefault(p => string.Equals(p.Id, proposalId, StringComparison.Ordinal))
@@ -266,23 +394,25 @@ public sealed class JsonChangeProposalService : IChangeProposalService
         return root;
     }
 
-    private List<ChangeProposal> LoadUnsafe(string projectId)
+    private List<ChangeProposal> LoadUnsafe(string projectId, string? sessionId)
     {
-        var path = ChangesFilePath(projectId);
-        var loaded = TryLoadFile(path) ?? TryLoadFile(BackupPath(projectId));
+        var session = (sessionId ?? "").Trim();
+        var loaded = TryLoadFile(ChangesFilePath(projectId, session))
+            ?? TryLoadFile(BackupPath(projectId, session));
         return loaded ?? [];
     }
 
-    private void SaveUnsafe(string projectId, List<ChangeProposal> proposals)
+    private void SaveUnsafe(string projectId, string? sessionId, List<ChangeProposal> proposals)
     {
-        var path = ChangesFilePath(projectId);
+        var session = (sessionId ?? "").Trim();
+        var path = ChangesFilePath(projectId, session);
         var directory = Path.GetDirectoryName(path)!;
         Directory.CreateDirectory(directory);
 
         var tempPath = path + ".tmp";
         File.WriteAllText(tempPath, JsonSerializer.Serialize(proposals, JsonOptions), Utf8NoBom);
 
-        var backupPath = BackupPath(projectId);
+        var backupPath = BackupPath(projectId, session);
         if (File.Exists(path))
             File.Copy(path, backupPath, overwrite: true);
 
@@ -292,8 +422,8 @@ public sealed class JsonChangeProposalService : IChangeProposalService
             File.Copy(path, backupPath, overwrite: true);
     }
 
-    private string BackupPath(string projectId) =>
-        Path.Combine(ProjectDirectory(projectId), "changes.bak.json");
+    private string BackupPath(string projectId, string? sessionId) =>
+        Path.Combine(SessionDirectory(projectId, sessionId), "changes.bak.json");
 
     private List<ChangeProposal>? TryLoadFile(string path)
     {
@@ -329,6 +459,14 @@ public sealed class JsonChangeProposalService : IChangeProposalService
 
     private string ProjectDirectory(string projectId) =>
         Path.Combine(_projectsRoot, Sanitize(projectId));
+
+    private string SessionDirectory(string projectId, string? sessionId)
+    {
+        var session = (sessionId ?? "").Trim();
+        return session.Length == 0
+            ? ProjectDirectory(projectId)
+            : Path.Combine(ProjectDirectory(projectId), "sessions", Sanitize(session));
+    }
 
     private static string Sanitize(string value) =>
         string.Concat(value.Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_'));

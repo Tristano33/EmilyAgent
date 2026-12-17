@@ -21,7 +21,7 @@ public sealed class ChangeReviewItemViewModel
     public string FilePath => Model.FilePath;
     public string Note => Model.Note;
     public bool HasNote => !string.IsNullOrWhiteSpace(Model.Note);
-    public string KindLabel => Model.ExistedBefore ? "modificado" : "nuevo";
+    public string KindLabel => Model.IsDeletion ? "eliminado" : Model.ExistedBefore ? "modificado" : "nuevo";
     public string AddedLabel => $"+{Model.AddedLines}";
     public string RemovedLabel => $"−{Model.RemovedLines}";
     public string StatusLabel => Model.Status switch

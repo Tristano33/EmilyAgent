@@ -18,6 +18,7 @@ public sealed partial class ChangeReviewViewModel : ViewModelBase
 {
     private readonly string _projectId;
     private readonly string _projectPath;
+    private readonly string? _sessionId;
     private readonly IChangeProposalService _service;
     private readonly List<ChangeReviewItemViewModel> _all = [];
     private Action? _pendingConfirm;
@@ -124,10 +125,12 @@ public sealed partial class ChangeReviewViewModel : ViewModelBase
         string projectName,
         string projectPath,
         IChangeProposalService service,
-        string? initialProposalId = null)
+        string? initialProposalId = null,
+        string? sessionId = null)
     {
         _projectId = projectId;
         _projectPath = projectPath;
+        _sessionId = sessionId;
         _service = service;
         ProjectName = projectName;
 
@@ -185,7 +188,7 @@ public sealed partial class ChangeReviewViewModel : ViewModelBase
         IReadOnlyList<ChangeProposal> stored;
         try
         {
-            stored = _service.GetProposals(_projectId);
+            stored = _service.GetProposals(_projectId, _sessionId);
         }
         catch (Exception ex)
         {
@@ -194,7 +197,17 @@ public sealed partial class ChangeReviewViewModel : ViewModelBase
         }
 
         foreach (var proposal in stored)
+        {
+            // Las propuestas sin sesión (formato anterior) se muestran en cualquier sesión.
+            if (!string.IsNullOrEmpty(_sessionId) &&
+                !string.IsNullOrEmpty(proposal.SessionId) &&
+                !string.Equals(proposal.SessionId, _sessionId, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
             _all.Add(new ChangeReviewItemViewModel(proposal));
+        }
     }
 
     private string DefaultFilter()
@@ -349,7 +362,7 @@ public sealed partial class ChangeReviewViewModel : ViewModelBase
 
         try
         {
-            _service.Apply(_projectId, _projectPath, item.Id);
+            _service.Apply(_projectId, _projectPath, item.Id, _sessionId);
             SetStatus($"Cambio aplicado: {item.FilePath}", false);
         }
         catch (Exception ex)
@@ -368,7 +381,7 @@ public sealed partial class ChangeReviewViewModel : ViewModelBase
 
         try
         {
-            _service.Discard(_projectId, item.Id);
+            _service.Discard(_projectId, item.Id, _sessionId);
             SetStatus($"Cambio descartado: {item.FilePath}", false);
         }
         catch (Exception ex)
@@ -402,7 +415,7 @@ public sealed partial class ChangeReviewViewModel : ViewModelBase
 
         try
         {
-            _service.Revert(_projectId, _projectPath, proposalId);
+            _service.Revert(_projectId, _projectPath, proposalId, _sessionId);
             SetStatus($"Cambio revertido: {filePath}", false);
         }
         catch (Exception ex)
@@ -441,7 +454,7 @@ public sealed partial class ChangeReviewViewModel : ViewModelBase
             var filePath = _all.FirstOrDefault(p => string.Equals(p.Id, proposalId, StringComparison.Ordinal))?.FilePath ?? proposalId;
             try
             {
-                _service.Apply(_projectId, _projectPath, proposalId);
+                _service.Apply(_projectId, _projectPath, proposalId, _sessionId);
                 applied++;
             }
             catch (Exception ex)
