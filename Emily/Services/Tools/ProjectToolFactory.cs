@@ -849,7 +849,18 @@ public sealed class ProjectToolFactory : IProjectToolService
             if (findings.Count == 0)
                 return "Sin hallazgos de seguridad.";
 
-            return string.Join('\n', findings.Select(f => $"[{f.Severity}] {f.Title} ({f.Location})"));
+            var sb = new StringBuilder();
+            foreach (var finding in findings)
+            {
+                sb.Append('[').Append(finding.Severity).Append("] ")
+                  .Append(finding.Title).Append(" (").Append(finding.Location).Append(')').AppendLine();
+                if (!string.IsNullOrWhiteSpace(finding.Snippet))
+                    sb.Append("  código: ").AppendLine(finding.Snippet);
+                if (!string.IsNullOrWhiteSpace(finding.Remediation))
+                    sb.Append("  corrección: ").AppendLine(finding.Remediation);
+            }
+
+            return sb.ToString().TrimEnd();
         }
         catch (OperationCanceledException)
         {

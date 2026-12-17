@@ -6,4 +6,10 @@ public sealed record SecurityFinding(
     string Location,
     string SeverityBackground,
     string CardBackground,
-    string CardBorder);
+    string CardBorder,
+    string Snippet = "",
+    string Remediation = "")
+{
+    public bool HasSnippet => !string.IsNullOrWhiteSpace(Snippet);
+    public bool HasRemediation => !string.IsNullOrWhiteSpace(Remediation);
+}

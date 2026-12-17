@@ -291,6 +291,11 @@
                                                                Foreground="#F0F2F7" TextWrapping="Wrap" />
                                                 </Grid>
                                                 <TextBlock Text="{Binding Location}" Classes="mono" Foreground="#A9A2B5" FontSize="11" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding Snippet}" IsVisible="{Binding HasSnippet}"
+                                                           Classes="mono" Foreground="#C9D1E0" FontSize="10" TextWrapping="Wrap"
+                                                           Margin="0,4,0,0" />
+                                                <TextBlock Text="{Binding Remediation}" IsVisible="{Binding HasRemediation}"
+                                                           FontSize="10" Foreground="#8B94A8" TextWrapping="Wrap" Margin="0,3,0,0" />
                                             </StackPanel>
                                         </Border>
                                     </DataTemplate>
