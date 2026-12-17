@@ -39,8 +39,18 @@ public partial class ChatMessageViewModel : ViewModelBase
         CreatedAt = createdAt;
     }
 
-    public static ChatMessageViewModel FromModel(ChatMessage message) =>
-        new(message.Role, message.Text, message.CreatedAt);
+    public static ChatMessageViewModel FromModel(ChatMessage message)
+    {
+        var viewModel = new ChatMessageViewModel(message.Role, message.Text, message.CreatedAt);
+        foreach (var call in message.ToolCalls)
+        {
+            var toolCall = viewModel.AddToolCall(call.CallId, call.Name, call.Arguments);
+            toolCall.Complete(call.Result, call.IsError);
+        }
+
+        viewModel.NotifyToolCallStatusChanged();
+        return viewModel;
+    }
 
     public ToolCallViewModel AddToolCall(string callId, string name, string argumentsJson)
     {

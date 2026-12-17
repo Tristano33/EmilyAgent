@@ -193,7 +193,12 @@ public sealed class WorkspaceService : IWorkspaceService
     public IReadOnlyList<ChatMessage> LoadMessages(string projectId, string sessionId) =>
         _sessionStore.LoadMessages(projectId, sessionId);
 
-    public ChatMessage AppendMessage(string projectId, string sessionId, ChatMessageRole role, string text)
+    public ChatMessage AppendMessage(
+        string projectId,
+        string sessionId,
+        ChatMessageRole role,
+        string text,
+        IReadOnlyList<ToolExchange>? toolCalls = null)
     {
         var project = FindProject(projectId);
         var session = FindSession(project, sessionId);
@@ -201,7 +206,8 @@ public sealed class WorkspaceService : IWorkspaceService
         {
             Role = role,
             Text = text,
-            CreatedAt = DateTimeOffset.Now
+            CreatedAt = DateTimeOffset.Now,
+            ToolCalls = toolCalls?.ToList() ?? []
         };
 
         _sessionStore.AppendMessage(projectId, sessionId, message);

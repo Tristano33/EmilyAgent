@@ -97,7 +97,8 @@ public sealed class JsonSessionStore : ISessionStore
                 {
                     Role = entry.Role,
                     Text = entry.Text,
-                    CreatedAt = entry.CreatedAt
+                    CreatedAt = entry.CreatedAt,
+                    ToolCalls = entry.ToolCalls ?? []
                 });
             }
             catch
@@ -118,7 +119,8 @@ public sealed class JsonSessionStore : ISessionStore
         {
             Role = message.Role,
             Text = message.Text,
-            CreatedAt = message.CreatedAt
+            CreatedAt = message.CreatedAt,
+            ToolCalls = message.ToolCalls ?? []
         };
 
         var line = JsonSerializer.Serialize(entry, JournalJsonOptions) + "\n";

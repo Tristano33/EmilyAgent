@@ -97,6 +97,16 @@ public static class SessionCompactor
             else
             {
                 AddUnique(decisions, "Avance: " + CondenseAssistant(text), MaxDecisions);
+                if (message.ToolCalls.Count > 0)
+                {
+                    var toolNames = string.Join(", ", message.ToolCalls
+                        .Select(t => t.Name)
+                        .Where(n => !string.IsNullOrWhiteSpace(n))
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .Take(8));
+                    if (toolNames.Length > 0)
+                        AddUnique(decisions, "Herramientas: " + toolNames, MaxDecisions);
+                }
             }
 
             foreach (Match match in ProjectPathRegex.Matches(text))

@@ -16,7 +16,7 @@ public interface IWorkspaceService
     void RenameSession(string projectId, string sessionId, string title);
     void DeleteSession(string projectId, string sessionId);
     IReadOnlyList<ChatMessage> LoadMessages(string projectId, string sessionId);
-    ChatMessage AppendMessage(string projectId, string sessionId, ChatMessageRole role, string text);
+    ChatMessage AppendMessage(string projectId, string sessionId, ChatMessageRole role, string text, IReadOnlyList<ToolExchange>? toolCalls = null);
     void UpdateSessionMode(string projectId, string sessionId, AgentModeKind mode);
 
     // Checkpoints y compactación de sesiones largas.

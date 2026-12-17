@@ -1980,6 +1980,8 @@ public partial class MainViewModel : ViewModelBase
 
         var builder = new StringBuilder();
         var toolCallsById = new Dictionary<string, ToolCallViewModel>(StringComparer.Ordinal);
+        var toolExchanges = new List<ToolExchange>();
+        var exchangeById = new Dictionary<string, ToolExchange>(StringComparer.Ordinal);
         var toolExecuted = false;
 
         try
@@ -2007,6 +2009,14 @@ public partial class MainViewModel : ViewModelBase
 
                         var callVm = assistantMessage.AddToolCall(toolCall.CallId, toolCall.Name, toolCall.ArgumentsJson);
                         toolCallsById[toolCall.CallId] = callVm;
+                        var exchange = new ToolExchange
+                        {
+                            CallId = toolCall.CallId,
+                            Name = toolCall.Name,
+                            Arguments = toolCall.ArgumentsJson
+                        };
+                        exchangeById[toolCall.CallId] = exchange;
+                        toolExchanges.Add(exchange);
                         ChatUpdated?.Invoke(this, EventArgs.Empty);
                         break;
 
@@ -2033,6 +2043,35 @@ public partial class MainViewModel : ViewModelBase
                         }
 
                         targetCall.Complete(toolResult.Result, toolResult.IsError);
+
+                        if (!string.IsNullOrEmpty(toolResult.CallId) &&
+                            exchangeById.TryGetValue(toolResult.CallId, out var matchedExchange))
+                        {
+                            matchedExchange.Result = toolResult.Result;
+                            matchedExchange.IsError = toolResult.IsError;
+                        }
+                        else
+                        {
+                            var pendingExchange = toolExchanges.LastOrDefault(e =>
+                                string.IsNullOrEmpty(e.Result) &&
+                                (string.IsNullOrEmpty(toolResult.Name) || e.Name == toolResult.Name));
+                            if (pendingExchange is not null)
+                            {
+                                pendingExchange.Result = toolResult.Result;
+                                pendingExchange.IsError = toolResult.IsError;
+                            }
+                            else
+                            {
+                                toolExchanges.Add(new ToolExchange
+                                {
+                                    CallId = toolResult.CallId,
+                                    Name = toolResult.Name,
+                                    Result = toolResult.Result,
+                                    IsError = toolResult.IsError
+                                });
+                            }
+                        }
+
                         assistantMessage.NotifyToolCallStatusChanged();
                         RefreshAfterToolResult(project, toolResult.Name);
                         ChatUpdated?.Invoke(this, EventArgs.Empty);
@@ -2047,7 +2086,7 @@ public partial class MainViewModel : ViewModelBase
                 {
                     finalText = "He ejecutado las herramientas solicitadas. Revisa el detalle de las llamadas y el panel de inspección.";
                     assistantMessage.Text = finalText;
-                    _workspace.AppendMessage(project.Id, session.Id, ChatMessageRole.Assistant, finalText);
+                    _workspace.AppendMessage(project.Id, session.Id, ChatMessageRole.Assistant, finalText, toolExchanges);
                     session.Refresh();
                     project.NotifySessionsChanged();
                 }
@@ -2061,7 +2100,7 @@ public partial class MainViewModel : ViewModelBase
             else
             {
                 assistantMessage.Text = finalText;
-                _workspace.AppendMessage(project.Id, session.Id, ChatMessageRole.Assistant, finalText);
+                _workspace.AppendMessage(project.Id, session.Id, ChatMessageRole.Assistant, finalText, toolExchanges);
                 session.Refresh();
                 project.NotifySessionsChanged();
             }
