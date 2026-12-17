@@ -9,13 +9,16 @@ Emily es una aplicación de escritorio hecha con Avalonia (.NET 10). Se conecta 
 - **Tres modos de trabajo:** Desarrollo, Refactor y Sanitización.
 - **Chat con streaming** y visualización de las llamadas a herramientas (argumentos, estado y resultado).
 - **Herramientas locales:**
-  - `listar_archivos`, `buscar_patron`, `leer_archivo`
-  - `proponer_cambio` y `proponer_cambios` (propuestas pendientes de aprobación, con diff y backup)
-  - `ejecutar_comando` (Laravel artisan, composer, npm, Pint, PHPStan, git de solo lectura, rg)
-  - `ejecutar_verificacion` (Pint, PHPStan, artisan test, scripts npm y npm audit)
-  - `analizar_seguridad` (riesgos OWASP)
+  - `mapa_proyecto`, `listar_archivos`, `buscar_patron`, `leer_archivo` (con rango de líneas)
+  - `proponer_cambio`, `proponer_cambios`, `editar_archivo`, `borrar_archivo` y `mover_archivo` (propuestas pendientes de aprobación, con diff, backup y validación `php -l` en archivos PHP)
+  - `ejecutar_comando` (Laravel artisan, `php -l`, composer incluido `audit`, npm, Pint, PHPStan, git de solo lectura, rg)
+  - `ejecutar_verificacion` (Pint, PHPStan, artisan test, scripts npm, npm audit y composer audit)
+  - `analizar_seguridad` (riesgos OWASP con fragmento de código y corrección recomendada)
+- **Verificación automática:** al aplicar o revertir cambios se ejecutan las verificaciones y el análisis de seguridad.
 - **Servidores MCP:** gestión de servidores stdio, HTTP y SSE desde Ajustes o `mcp.json`, con aprobación por herramienta.
-- **Revisión de cambios:** diff línea a línea, aplicar, descartar y revertir con verificación de integridad SHA-256.
+- **Revisión de cambios:** diff línea a línea, aplicar, descartar y revertir (por archivo o en lote) con verificación de integridad SHA-256.
+- **Contexto y caché por sesión:** cada sesión tiene su propia caché de adjuntos y de cambios propuestos, y el agente recibe sus archivos, cambios y memoria compactada en el prompt.
+- **Dashboard por proyecto:** ventana con el resumen del proyecto, todos los cambios de sus sesiones, los contextos inyectados (base y por sesión) y una vista de seguridad con análisis y hallazgos.
 - **Sesiones largas:** journal por sesión y compactación automática con checkpoints y resumen incremental.
 - **Interfaz responsive** que adapta barras, paneles y modales al ancho de la ventana.
 
@@ -58,7 +61,8 @@ Los datos locales se guardan en la carpeta de configuración de la app (`~/.conf
 - `settings.json`: proveedor y ajustes.
 - `mcp.json`: servidores MCP.
 - `projects.json`: proyectos abiertos.
-- `projects/<id>/`: sesiones, journals, cambios propuestos, estado y copias de seguridad.
+- `projects/<id>/`: sesiones, journals, estado y copias de seguridad.
+  - `sessions/<sessionId>/changes.json`: cambios propuestos de cada sesión, con sus backups en `backups/`.
 
 ## Estructura del proyecto
 

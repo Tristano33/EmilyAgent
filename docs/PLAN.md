@@ -87,10 +87,12 @@ Un **archivo caché por proyecto** como índice y almacén de trabajo de las ses
         │   └── <session-id>.jsonl         # registro append-only por sesión (fuente de verdad recuperable)
         ├── state.cache.json               # estado del proyecto: snapshot, sesión/pestaña activa, verificaciones y seguridad
         ├── state.cache.bak.json           # copia de seguridad del estado del proyecto
-        ├── changes.json                   # propuestas de cambio (pendiente/aplicado/descartado/revertido)
-        ├── changes.bak.json               # copia de seguridad de las propuestas
-        └── backups/
-            └── <changeId>_<archivo>.bak   # copia del archivo original para revertir cambios aplicados
+        └── sessions/
+            └── <session-id>/
+                ├── changes.json           # propuestas de cambio propias de la sesión
+                ├── changes.bak.json       # copia de seguridad de las propuestas
+                └── backups/
+                    └── <changeId>_<archivo>.bak   # copia del archivo original para revertir cambios aplicados
 ```
 
 - `sessions.cache.json` es **derivado y reconstruible** desde los journals; se puede borrar sin perder sesiones.
