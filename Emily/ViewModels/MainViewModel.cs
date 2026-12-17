@@ -104,6 +104,9 @@ public partial class MainViewModel : ViewModelBase
         [AttachmentKind.Component] = 0
     };
 
+    private bool _suppressAttachmentPersist;
+    private readonly HashSet<string> _legacyChangesMigratedProjects = new(StringComparer.Ordinal);
+
     [ObservableProperty]
     private bool _isAttachMenuOpen;
 
@@ -739,11 +742,69 @@ public partial class MainViewModel : ViewModelBase
     private void AddAttachment(AttachmentKind kind, string name)
     {
         Attachments.Add(new AttachmentViewModel(kind, name, RemoveAttachment));
+        PersistSessionAttachments();
     }
 
     private void RemoveAttachment(AttachmentViewModel attachment)
     {
         Attachments.Remove(attachment);
+        PersistSessionAttachments();
+    }
+
+    /// <summary>Carga los adjuntos propios de la sesión activa; cada sesión tiene su contexto.</summary>
+    private void LoadSessionAttachments()
+    {
+        _suppressAttachmentPersist = true;
+        try
+        {
+            Attachments.Clear();
+
+            if (ActiveProject is null || ActiveSession is null)
+                return;
+
+            IReadOnlyList<SessionAttachment> stored;
+            try
+            {
+                stored = _workspace.GetSessionAttachments(ActiveProject.Id, ActiveSession.Id);
+            }
+            catch
+            {
+                stored = [];
+            }
+
+            foreach (var item in stored)
+            {
+                if (string.IsNullOrWhiteSpace(item.Name))
+                    continue;
+
+                Attachments.Add(new AttachmentViewModel(item.Kind, item.Name, RemoveAttachment));
+            }
+        }
+        finally
+        {
+            _suppressAttachmentPersist = false;
+            UpdateContextFiles();
+            OnPropertyChanged(nameof(ComposerHint));
+            OnPropertyChanged(nameof(ActiveSessionSubtitle));
+        }
+    }
+
+    private void PersistSessionAttachments()
+    {
+        if (_suppressAttachmentPersist || ActiveProject is null || ActiveSession is null)
+            return;
+
+        try
+        {
+            var snapshot = Attachments
+                .Select(a => new SessionAttachment(a.Kind, a.Name))
+                .ToList();
+            _workspace.SaveSessionAttachments(ActiveProject.Id, ActiveSession.Id, snapshot);
+        }
+        catch
+        {
+            // Si no se puede persistir el contexto de la sesión, se mantiene en memoria.
+        }
     }
 
     private void LoadWorkspace()
@@ -885,6 +946,8 @@ public partial class MainViewModel : ViewModelBase
         if (matchingMode is not null)
             SelectMode(matchingMode);
 
+        LoadSessionAttachments();
+        ReloadProposals(project);
         PersistActiveSelection(project, session.Id);
         NotifyChatChanged();
     }
@@ -909,6 +972,8 @@ public partial class MainViewModel : ViewModelBase
         }
 
         ActiveSession = null;
+        LoadSessionAttachments();
+        ReloadProposals(project);
         PersistActiveSelection(project, null);
         NotifyChatChanged();
     }

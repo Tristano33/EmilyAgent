@@ -19,6 +19,10 @@ public interface IWorkspaceService
     ChatMessage AppendMessage(string projectId, string sessionId, ChatMessageRole role, string text, IReadOnlyList<ToolExchange>? toolCalls = null);
     void UpdateSessionMode(string projectId, string sessionId, AgentModeKind mode);
 
+    // Contexto propio de cada sesión (archivos, carpetas y componentes adjuntos).
+    IReadOnlyList<SessionAttachment> GetSessionAttachments(string projectId, string sessionId);
+    void SaveSessionAttachments(string projectId, string sessionId, IReadOnlyList<SessionAttachment> attachments);
+
     // Checkpoints y compactación de sesiones largas.
     SessionCheckpoint? GetSessionCheckpoint(string projectId, string sessionId);
     IReadOnlyList<ChatMessage> LoadContextMessages(string projectId, string sessionId);

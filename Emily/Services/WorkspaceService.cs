@@ -331,6 +331,25 @@ public sealed class WorkspaceService : IWorkspaceService
         SaveProjectCache(project);
     }
 
+    public IReadOnlyList<SessionAttachment> GetSessionAttachments(string projectId, string sessionId)
+    {
+        var project = FindProject(projectId);
+        var session = FindSession(project, sessionId);
+        return GetOrCreateMeta(project, session).Attachments.ToList();
+    }
+
+    public void SaveSessionAttachments(
+        string projectId,
+        string sessionId,
+        IReadOnlyList<SessionAttachment> attachments)
+    {
+        var project = FindProject(projectId);
+        var session = FindSession(project, sessionId);
+        var meta = GetOrCreateMeta(project, session);
+        meta.Attachments = attachments?.ToList() ?? [];
+        SaveProjectCache(project);
+    }
+
     public void RenameProject(string projectId, string name)
     {
         var project = FindProject(projectId);
@@ -625,6 +644,7 @@ public sealed class WorkspaceService : IWorkspaceService
         CreatedAt = cached.CreatedAt,
         UpdatedAt = cached.UpdatedAt,
         JournalFile = cached.JournalFile,
+        Attachments = cached.Attachments?.ToList() ?? [],
         Checkpoint = cached.Checkpoint is null
             ? null
             : new SessionCheckpoint
