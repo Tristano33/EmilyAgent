@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using Emily.Models;
 using Emily.Services.Changes;
 using Emily.Services.Processes;
+using Emily.Services.Projects;
 using Emily.Services.Security;
 using Emily.Services.Verification;
 using Microsoft.Extensions.AI;
@@ -39,7 +40,7 @@ public sealed class ProjectToolFactory : IProjectToolService
 
     private static readonly HashSet<string> AllowedComposerSubcommands = new(StringComparer.OrdinalIgnoreCase)
     {
-        "install", "update", "dump-autoload", "show", "validate", "test", "run-script", "scripts", "outdated"
+        "install", "update", "dump-autoload", "show", "validate", "test", "run-script", "scripts", "outdated", "audit"
     };
 
     private static readonly HashSet<string> AllowedNpmSubcommands = new(StringComparer.OrdinalIgnoreCase)
@@ -78,45 +79,68 @@ public sealed class ProjectToolFactory : IProjectToolService
 
     public IReadOnlyList<McpToolInfo> GetBuiltInToolInfos() =>
     [
-        new McpToolInfo("leer_archivo", "lee un archivo de texto del proyecto", true, "local"),
+        new McpToolInfo("leer_archivo", "lee un archivo (o un rango de líneas numeradas)", true, "local"),
         new McpToolInfo("listar_archivos", "lista archivos del árbol del proyecto", true, "local"),
         new McpToolInfo("buscar_patron", "busca un patrón de texto (ripgrep)", true, "local"),
-        new McpToolInfo("proponer_cambio", "propone un cambio pendiente de aprobación", true, "local"),
+        new McpToolInfo("mapa_proyecto", "mapa y convenciones del proyecto Laravel", true, "local"),
+        new McpToolInfo("proponer_cambio", "propone crear o reescribir un archivo pendiente de aprobación", true, "local"),
         new McpToolInfo("proponer_cambios", "propone varios archivos agrupados como un conjunto de cambios", true, "local"),
+        new McpToolInfo("editar_archivo", "propone un cambio puntual reemplazando un fragmento exacto", true, "local"),
+        new McpToolInfo("borrar_archivo", "propone eliminar un archivo pendiente de aprobación", true, "local"),
+        new McpToolInfo("mover_archivo", "propone mover o renombrar un archivo (crea destino y borra origen)", true, "local"),
         new McpToolInfo("ejecutar_comando", "ejecuta comandos permitidos (Laravel, npm, Pint, PHPStan, git)", true, "local"),
         new McpToolInfo("ejecutar_verificacion", "ejecuta las verificaciones detectadas", true, "local"),
         new McpToolInfo("analizar_seguridad", "analiza riesgos OWASP del proyecto", true, "local")
     ];
 
-    public IReadOnlyList<AITool> CreateTools(Project project)
+    public IReadOnlyList<AITool> CreateTools(Project project, string? sessionId = null)
     {
         var root = Platform.PathResolver.ResolveProjectPath(project.Path);
 
         AITool[] tools =
         [
             AIFunctionFactory.Create(
-                (string ruta) => ReadFile(root, ruta),
+                (string ruta, int desde = 0, int hasta = 0) => ReadFile(root, ruta, desde, hasta),
                 "leer_archivo",
-                "Lee un archivo de texto del proyecto. 'ruta' es relativa a la raíz del proyecto."),
+                "Lee un archivo de texto del proyecto con líneas numeradas. 'ruta' es relativa a la raíz. Opcionalmente 'desde' y 'hasta' (1-based) para leer solo un rango de líneas."),
             AIFunctionFactory.Create(
                 (string subcarpeta = "") => ListFiles(root, subcarpeta),
                 "listar_archivos",
                 "Lista archivos del proyecto bajo una subcarpeta relativa. Usa '' para listar desde la raíz."),
             AIFunctionFactory.Create(
-                (string patron, string extension = "", CancellationToken cancellationToken = default) =>
-                    SearchAsync(root, patron, extension, cancellationToken),
+                (string patron, string extension = "", int contexto = 0, CancellationToken cancellationToken = default) =>
+                    SearchAsync(root, patron, extension, contexto, cancellationToken),
                 "buscar_patron",
-                "Busca un patrón de texto en los archivos del proyecto. 'extension' opcional, por ejemplo php, vue o vacío para todas."),
+                "Busca un patrón de texto en los archivos del proyecto. 'extension' opcional (php, vue...); 'contexto' opcional (0-5 líneas antes y después) para ver referencias con más detalle."),
+            AIFunctionFactory.Create(
+                () => ProjectMap.Build(root),
+                "mapa_proyecto",
+                "Devuelve el mapa del proyecto Laravel: rutas, controladores, modelos, Form Requests, Policies, migraciones, vistas Vue/Blade, Livewire, tests y convenciones detectadas. Úsalo antes de explorar a ciegas."),
             AIFunctionFactory.Create(
                 (string ruta, string contenido, string nota = "") =>
-                    ProposeChange(project, root, ruta, contenido, nota),
+                    ProposeChange(project, root, ruta, contenido, nota, sessionId),
                 "proponer_cambio",
-                "Propone crear o modificar un archivo del proyecto. 'ruta' es relativa a la raíz, 'contenido' es el texto COMPLETO del archivo nuevo (no un fragmento ni un diff) y 'nota' resume el motivo del cambio. No escribe en disco hasta que el usuario lo apruebe."),
+                "Propone crear o reescribir un archivo completo del proyecto. 'ruta' es relativa a la raíz, 'contenido' es el texto COMPLETO del archivo nuevo (no un fragmento ni un diff) y 'nota' resume el motivo. Para retoques pequeños en archivos existentes usa 'editar_archivo'. No escribe en disco hasta que el usuario lo apruebe."),
             AIFunctionFactory.Create(
                 (string resumen, string archivos) =>
-                    ProposeChanges(project, root, resumen, archivos),
+                    ProposeChanges(project, root, resumen, archivos, sessionId),
                 "proponer_cambios",
-                "Propone un conjunto de cambios sobre varios archivos del proyecto en una sola llamada; los archivos quedan apilados como un grupo con un resumen. 'resumen' explica el objetivo del conjunto. 'archivos' es un array JSON de objetos con 'ruta' (relativa a la raíz), 'contenido' (texto COMPLETO del archivo nuevo) y 'nota' (motivo del cambio de ese archivo): [{\"ruta\":\"app/Models/Order.php\",\"contenido\":\"...\",\"nota\":\"...\"}]. No escribe en disco hasta que el usuario lo apruebe."),
+                "Propone un conjunto de cambios sobre varios archivos en una sola llamada; quedan apilados como un grupo. 'resumen' explica el objetivo. 'archivos' es un array JSON de objetos con 'ruta' (relativa), 'contenido' (texto COMPLETO del archivo nuevo), 'nota' y opcionalmente 'borrar': true para eliminar el archivo: [{\"ruta\":\"app/Models/Order.php\",\"contenido\":\"...\",\"nota\":\"...\"}]. No escribe en disco hasta que el usuario lo apruebe."),
+            AIFunctionFactory.Create(
+                (string ruta, string buscar, string reemplazar, string nota = "") =>
+                    EditFile(project, root, ruta, buscar, reemplazar, nota, sessionId),
+                "editar_archivo",
+                "Propone un cambio puntual sobre un archivo existente: reemplaza UNA coincidencia exacta de 'buscar' por 'reemplazar' y genera la propuesta con diff. 'buscar' debe aparecer una sola vez; incluye líneas de contexto si hace falta. No escribe en disco hasta que el usuario lo apruebe."),
+            AIFunctionFactory.Create(
+                (string ruta, string nota = "") =>
+                    DeleteFile(project, root, ruta, nota, sessionId),
+                "borrar_archivo",
+                "Propone eliminar un archivo del proyecto (pendiente de aprobación; se guarda copia para revertir)."),
+            AIFunctionFactory.Create(
+                (string origen, string destino, string nota = "") =>
+                    MoveFile(project, root, origen, destino, nota, sessionId),
+                "mover_archivo",
+                "Propone mover o renombrar un archivo: crea la copia en 'destino' y elimina 'origen' como propuestas agrupadas. Ambas rutas son relativas a la raíz."),
             AIFunctionFactory.Create(
                 (string comando, CancellationToken cancellationToken = default) =>
                     RunCommandAsync(root, comando, cancellationToken),
@@ -137,7 +161,7 @@ public sealed class ProjectToolFactory : IProjectToolService
         return tools;
     }
 
-    private static string ReadFile(string root, string ruta)
+    private static string ReadFile(string root, string ruta, int desde = 0, int hasta = 0)
     {
         if (!Platform.PathResolver.TryResolveUnderRoot(root, ruta, out var fullPath))
             return $"Error: ruta no válida dentro del proyecto: {ruta}";
@@ -147,20 +171,32 @@ public sealed class ProjectToolFactory : IProjectToolService
 
         try
         {
-            var info = new FileInfo(fullPath);
-            if (info.Length > MaxReadChars * 4)
-            {
-                // Aun siendo grande, se lee y se trunca para no volcar archivos enormes.
-            }
-
             var content = File.ReadAllText(fullPath);
             if (content.Contains('\0'))
                 return $"Error: el archivo parece binario: {ruta}";
 
-            if (content.Length > MaxReadChars)
-                content = content[..MaxReadChars] + "\n… (contenido truncado)";
+            var lines = content.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+            var total = lines.Length;
+            var start = desde > 0 ? Math.Clamp(desde, 1, Math.Max(1, total)) : 1;
+            var end = hasta > 0 ? Math.Clamp(hasta, start, Math.Max(1, total)) : total;
 
-            return content;
+            var sb = new StringBuilder();
+            for (var i = start; i <= end; i++)
+            {
+                var numbered = $"{i}: {lines[i - 1]}";
+                if (sb.Length + numbered.Length + 1 > MaxReadChars)
+                {
+                    sb.AppendLine($"… (contenido truncado; total {total} líneas, pide un rango con desde/hasta)");
+                    break;
+                }
+
+                sb.AppendLine(numbered);
+            }
+
+            if (desde > 0 || hasta > 0)
+                sb.AppendLine($"({start}-{Math.Min(end, total)} de {total} líneas)");
+
+            return sb.ToString().TrimEnd();
         }
         catch (Exception ex)
         {
@@ -230,13 +266,15 @@ public sealed class ProjectToolFactory : IProjectToolService
         return sb.ToString().TrimEnd();
     }
 
-    private static async Task<string> SearchAsync(string root, string patron, string extension, CancellationToken cancellationToken)
+    private static async Task<string> SearchAsync(string root, string patron, string extension, int contexto, CancellationToken cancellationToken)
     {
         if (string.IsNullOrEmpty(patron))
             return "Error: indica un patrón a buscar.";
 
         if (!Directory.Exists(root))
             return "Error: la carpeta del proyecto no existe.";
+
+        contexto = Math.Clamp(contexto, 0, 5);
 
         if (ProcessRunner.CommandExists("rg"))
         {
@@ -245,6 +283,12 @@ public sealed class ProjectToolFactory : IProjectToolService
                 "-n", "--no-heading", "--color", "never", "--max-count", "5",
                 "-e", patron
             };
+
+            if (contexto > 0)
+            {
+                args.Add("-C");
+                args.Add(contexto.ToString());
+            }
 
             var ext = NormalizeExtension(extension);
             if (ext.Length > 0)
@@ -274,10 +318,10 @@ public sealed class ProjectToolFactory : IProjectToolService
                 return $"Error de búsqueda: {result.StdErr.Trim()}";
         }
 
-        return SearchWithDotNet(root, patron, extension, cancellationToken);
+        return SearchWithDotNet(root, patron, extension, contexto, cancellationToken);
     }
 
-    private static string SearchWithDotNet(string root, string patron, string extension, CancellationToken cancellationToken)
+    private static string SearchWithDotNet(string root, string patron, string extension, int contexto, CancellationToken cancellationToken)
     {
         Regex regex;
         try
@@ -318,7 +362,19 @@ public sealed class ProjectToolFactory : IProjectToolService
                 if (!regex.IsMatch(lines[i]))
                     continue;
 
-                sb.Append(relative).Append(':').Append(i + 1).Append(':').AppendLine(lines[i]);
+                if (contexto > 0)
+                {
+                    var from = Math.Max(0, i - contexto);
+                    var to = Math.Min(lines.Length - 1, i + contexto);
+                    for (var j = from; j <= to; j++)
+                        sb.Append(relative).Append(':').Append(j + 1).Append(':').AppendLine(lines[j]);
+                    sb.AppendLine("--");
+                }
+                else
+                {
+                    sb.Append(relative).Append(':').Append(i + 1).Append(':').AppendLine(lines[i]);
+                }
+
                 matches++;
                 if (matches >= 100 || sb.Length > MaxSearchChars)
                     return sb.ToString().TrimEnd() + "\n… (resultados truncados)";
@@ -371,17 +427,181 @@ public sealed class ProjectToolFactory : IProjectToolService
         return ext;
     }
 
-    private string ProposeChange(Project project, string root, string ruta, string contenido, string nota)
+    private string ProposeChange(Project project, string root, string ruta, string contenido, string nota, string? sessionId)
     {
         try
         {
-            var proposal = _changes.Propose(project.Id, root, ruta, contenido ?? "", nota);
+            var content = contenido ?? "";
+            var lintError = ValidatePhpSyntax(root, ruta, content);
+            if (lintError is not null)
+                return lintError;
+
+            var proposal = _changes.Propose(project.Id, root, ruta, content, nota, sessionId);
             return $"Cambio propuesto {proposal.Id} para {proposal.FilePath} (+{proposal.AddedLines} −{proposal.RemovedLines}). " +
                    "Estado: pendiente de aprobación del usuario. El archivo todavía no se ha modificado.";
         }
         catch (Exception ex)
         {
             return $"Error al proponer cambio: {ex.Message}";
+        }
+    }
+
+    private string EditFile(Project project, string root, string ruta, string buscar, string reemplazar, string nota, string? sessionId)
+    {
+        try
+        {
+            if (!Platform.PathResolver.TryResolveUnderRoot(root, ruta, out var fullPath))
+                return $"Error: ruta no válida dentro del proyecto: {ruta}";
+
+            if (!File.Exists(fullPath))
+                return $"Error: el archivo no existe: {ruta}. Usa proponer_cambio para crearlo.";
+
+            if (string.IsNullOrEmpty(buscar))
+                return "Error: 'buscar' no puede estar vacío.";
+
+            var original = File.ReadAllText(fullPath);
+            var first = original.IndexOf(buscar, StringComparison.Ordinal);
+            if (first < 0)
+                return $"Error: no se encontró el fragmento exacto en {ruta}. Lee el archivo de nuevo y copia el texto tal cual.";
+
+            var second = original.IndexOf(buscar, first + buscar.Length, StringComparison.Ordinal);
+            if (second >= 0)
+                return $"Error: el fragmento aparece varias veces en {ruta}; incluye más líneas de contexto para que sea único.";
+
+            var updated = original[..first] + (reemplazar ?? "") + original[(first + buscar.Length)..];
+            if (string.Equals(updated, original, StringComparison.Ordinal))
+                return "Error: el reemplazo deja el archivo igual.";
+
+            var lintError = ValidatePhpSyntax(root, ruta, updated);
+            if (lintError is not null)
+                return lintError;
+
+            var proposal = _changes.Propose(project.Id, root, ruta, updated, nota, sessionId);
+            return $"Cambio propuesto {proposal.Id} para {proposal.FilePath} (+{proposal.AddedLines} −{proposal.RemovedLines}). " +
+                   "Estado: pendiente de aprobación del usuario. El archivo todavía no se ha modificado.";
+        }
+        catch (Exception ex)
+        {
+            return $"Error al editar {ruta}: {ex.Message}";
+        }
+    }
+
+    private string DeleteFile(Project project, string root, string ruta, string nota, string? sessionId)
+    {
+        try
+        {
+            if (!Platform.PathResolver.TryResolveUnderRoot(root, ruta, out var fullPath) || !File.Exists(fullPath))
+                return $"Error: el archivo no existe o la ruta no es válida: {ruta}";
+
+            var relative = Platform.PathResolver.ToRelative(root, fullPath);
+            var created = _changes.ProposeBatch(
+                project.Id,
+                root,
+                [new ChangeProposalDraft(relative, "", nota, IsDeletion: true)],
+                sessionId: sessionId);
+            var proposal = created[0];
+            return $"Cambio propuesto {proposal.Id} para eliminar {proposal.FilePath} (−{proposal.RemovedLines} líneas). " +
+                   "Estado: pendiente de aprobación del usuario. El archivo todavía no se ha borrado.";
+        }
+        catch (Exception ex)
+        {
+            return $"Error al proponer borrado: {ex.Message}";
+        }
+    }
+
+    private string MoveFile(Project project, string root, string origen, string destino, string nota, string? sessionId)
+    {
+        try
+        {
+            if (!Platform.PathResolver.TryResolveUnderRoot(root, origen, out var originFull) || !File.Exists(originFull))
+                return $"Error: el archivo origen no existe o la ruta no es válida: {origen}";
+
+            if (!Platform.PathResolver.TryResolveUnderRoot(root, destino, out var destFull))
+                return $"Error: ruta de destino no válida dentro del proyecto: {destino}";
+
+            if (Directory.Exists(destFull))
+                return $"Error: el destino es una carpeta: {destino}";
+
+            if (File.Exists(destFull))
+                return $"Error: el destino ya existe: {destino}";
+
+            if (string.Equals(originFull, destFull, StringComparison.Ordinal))
+                return "Error: origen y destino son el mismo archivo.";
+
+            var content = File.ReadAllText(originFull);
+            var originRelative = Platform.PathResolver.ToRelative(root, originFull);
+            var destRelative = Platform.PathResolver.ToRelative(root, destFull);
+            var note = string.IsNullOrWhiteSpace(nota) ? $"Movido desde {originRelative}" : nota;
+
+            var created = _changes.ProposeBatch(
+                project.Id,
+                root,
+                [
+                    new ChangeProposalDraft(destRelative, content, note),
+                    new ChangeProposalDraft(originRelative, "", "Eliminado al mover a " + destRelative, IsDeletion: true)
+                ],
+                $"Mover {originRelative} → {destRelative}",
+                sessionId);
+
+            var sb = new StringBuilder();
+            sb.AppendLine($"Conjunto de cambios {created[0].GroupId} propuesto: mover {originRelative} → {destRelative}.");
+            foreach (var proposal in created)
+                sb.AppendLine($"- {proposal.Id} {proposal.FilePath} (+{proposal.AddedLines} −{proposal.RemovedLines})");
+            sb.Append("Estado: pendiente de aprobación del usuario. Ningún archivo se ha movido todavía.");
+            return sb.ToString();
+        }
+        catch (Exception ex)
+        {
+            return $"Error al proponer movimiento: {ex.Message}";
+        }
+    }
+
+    /// <summary>Valida la sintaxis de un archivo PHP propuesto con `php -l` si PHP está disponible.</summary>
+    private static string? ValidatePhpSyntax(string root, string ruta, string contenido)
+    {
+        if (string.IsNullOrWhiteSpace(ruta) || string.IsNullOrEmpty(contenido))
+            return null;
+
+        if (!ruta.EndsWith(".php", StringComparison.OrdinalIgnoreCase) ||
+            ruta.EndsWith(".blade.php", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        if (!ProcessRunner.CommandExists("php"))
+            return null;
+
+        var tempPath = Path.Combine(Path.GetTempPath(), $"emily_lint_{Guid.NewGuid():N}.php");
+        try
+        {
+            File.WriteAllText(tempPath, contenido, new UTF8Encoding(false));
+            var result = ProcessRunner.RunAsync(
+                "php",
+                ["-l", tempPath],
+                Directory.Exists(root) ? root : Path.GetTempPath(),
+                TimeSpan.FromSeconds(15)).GetAwaiter().GetResult();
+
+            if (result.TimedOut || result.Success)
+                return null;
+
+            var output = result.CombinedOutput.Trim().Replace(tempPath, ruta, StringComparison.Ordinal);
+            return $"Error de sintaxis PHP en {ruta}; corrige antes de proponer: {output}";
+        }
+        catch
+        {
+            return null;
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(tempPath))
+                    File.Delete(tempPath);
+            }
+            catch
+            {
+                // Archivo temporal: si no se puede borrar no afecta al resultado.
+            }
         }
     }
 
@@ -395,9 +615,10 @@ public sealed class ProjectToolFactory : IProjectToolService
         public string? Ruta { get; set; }
         public string? Contenido { get; set; }
         public string? Nota { get; set; }
+        public bool? Borrar { get; set; }
     }
 
-    private string ProposeChanges(Project project, string root, string resumen, string archivos)
+    private string ProposeChanges(Project project, string root, string resumen, string archivos, string? sessionId)
     {
         try
         {
@@ -426,10 +647,24 @@ public sealed class ProjectToolFactory : IProjectToolService
                 return "Error: 'archivos' está vacío.";
 
             var drafts = items
-                .Select(item => new ChangeProposalDraft(item.Ruta ?? "", item.Contenido ?? "", item.Nota))
+                .Select(item => new ChangeProposalDraft(item.Ruta ?? "", item.Contenido ?? "", item.Nota, item.Borrar == true))
                 .ToList();
 
-            var created = _changes.ProposeBatch(project.Id, root, drafts, resumen);
+            var lintErrors = new List<string>();
+            foreach (var draft in drafts)
+            {
+                if (draft.IsDeletion)
+                    continue;
+
+                var lintError = ValidatePhpSyntax(root, draft.FilePath, draft.Content ?? "");
+                if (lintError is not null)
+                    lintErrors.Add(lintError);
+            }
+
+            if (lintErrors.Count > 0)
+                return string.Join('\n', lintErrors);
+
+            var created = _changes.ProposeBatch(project.Id, root, drafts, resumen, sessionId);
             var first = created[0];
             var sb = new StringBuilder();
 
@@ -510,6 +745,13 @@ public sealed class ProjectToolFactory : IProjectToolService
                 return new(null, [], "uso: php artisan <comando> | php vendor/bin/pint | php vendor/bin/phpstan");
 
             var script = rest[0];
+            if (script.Equals("-l", StringComparison.OrdinalIgnoreCase))
+            {
+                if (rest.Count != 2 || !rest[1].EndsWith(".php", StringComparison.OrdinalIgnoreCase))
+                    return new(null, [], "uso: php -l <archivo.php relativo>");
+                return new("php", rest, null);
+            }
+
             if (script.Equals("artisan", StringComparison.OrdinalIgnoreCase) ||
                 script.Equals("vendor/bin/pint", StringComparison.OrdinalIgnoreCase) ||
                 script.Equals("vendor/bin/phpstan", StringComparison.OrdinalIgnoreCase))

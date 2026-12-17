@@ -6,6 +6,6 @@ namespace Emily.Services.Tools;
 
 public interface IProjectToolService
 {
-    IReadOnlyList<AITool> CreateTools(Project project);
+    IReadOnlyList<AITool> CreateTools(Project project, string? sessionId = null);
     IReadOnlyList<McpToolInfo> GetBuiltInToolInfos();
 }

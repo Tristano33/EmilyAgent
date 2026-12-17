@@ -2238,8 +2238,11 @@ public partial class MainViewModel : ViewModelBase
 
         try
         {
-            if (string.IsNullOrEmpty(toolName) || toolName == "proponer_cambio")
+            if (string.IsNullOrEmpty(toolName) || toolName is
+                "proponer_cambio" or "proponer_cambios" or "editar_archivo" or "borrar_archivo" or "mover_archivo")
+            {
                 ReloadProposals(project);
+            }
 
             if (toolName == "ejecutar_verificacion")
                 LoadVerifications(project);

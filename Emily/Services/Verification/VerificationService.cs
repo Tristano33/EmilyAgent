@@ -160,6 +160,15 @@ public sealed class VerificationService : IVerificationService
                         "sin verificaciones instaladas (vendor/bin/pint, phpstan o artisan)"));
                 }
             }
+
+            if (hasComposer && ProcessRunner.CommandExists("composer"))
+            {
+                definitions.Add(new CheckDefinition(
+                    "Composer audit",
+                    FileName: "composer",
+                    Arguments: ["audit", "--format=plain", "--no-interaction"],
+                    Timeout: AuditTimeout));
+            }
         }
 
         var packageJsonPath = Path.Combine(root, "package.json");
