@@ -10,4 +10,6 @@ public sealed record PromptContext(
     string StackSummary,
     string Branch,
     IReadOnlyList<string> Attachments,
-    string SessionSummary = "");
+    string SessionSummary = "",
+    string ProjectMap = "",
+    string SessionChanges = "");

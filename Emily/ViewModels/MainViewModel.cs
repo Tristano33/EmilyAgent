@@ -2064,10 +2064,12 @@ public partial class MainViewModel : ViewModelBase
             project.StackSummary,
             project.Info.Branch,
             attachments,
-            checkpoint?.Summary ?? "");
+            checkpoint?.Summary ?? "",
+            TryBuildProjectMap(project.Path),
+            BuildSessionChangesSummary(project.Id, session.Id));
 
         var tools = new List<AITool>();
-        tools.AddRange(_projectToolService.CreateTools(project.Model));
+        tools.AddRange(_projectToolService.CreateTools(project.Model, session.Id));
         tools.AddRange(_mcpService.GetTools());
 
         var request = new AgentRequest
@@ -2253,6 +2255,65 @@ public partial class MainViewModel : ViewModelBase
         catch
         {
             // El panel de inspección no debe interrumpir el streaming.
+        }
+    }
+
+    private static string TryBuildProjectMap(string projectPath)
+    {
+        try
+        {
+            return ProjectMap.Build(projectPath);
+        }
+        catch
+        {
+            return "";
+        }
+    }
+
+    /// <summary>Resumen de los cambios propios de la sesión para incluirlo en el prompt.</summary>
+    private string BuildSessionChangesSummary(string projectId, string sessionId)
+    {
+        try
+        {
+            var proposals = _changeProposals.GetProposals(projectId, sessionId)
+                .Where(p => string.Equals(p.SessionId, sessionId, StringComparison.Ordinal))
+                .OrderByDescending(p => p.CreatedAt)
+                .Take(25)
+                .ToList();
+
+            if (proposals.Count == 0)
+                return "";
+
+            var sb = new StringBuilder();
+            foreach (var proposal in proposals)
+            {
+                var status = proposal.Status switch
+                {
+                    ChangeProposalStatus.Pending => "pendiente",
+                    ChangeProposalStatus.Applied => "aplicado",
+                    ChangeProposalStatus.Discarded => "descartado",
+                    ChangeProposalStatus.Reverted => "revertido",
+                    _ => proposal.Status.ToString()
+                };
+                var kind = proposal.IsDeletion ? "borrado" : proposal.ExistedBefore ? "modificado" : "nuevo";
+                sb.Append("- [").Append(status).Append("] ").Append(kind).Append(": ")
+                  .Append(proposal.FilePath)
+                  .Append($" (+{proposal.AddedLines} −{proposal.RemovedLines})");
+                if (!string.IsNullOrWhiteSpace(proposal.Note))
+                    sb.Append(" — ").Append(proposal.Note.Trim());
+                sb.AppendLine();
+            }
+
+            var files = proposals
+                .Select(p => p.FilePath)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            sb.Append("Archivos tocados en esta sesión: ").Append(string.Join(", ", files));
+            return sb.ToString().Trim();
+        }
+        catch
+        {
+            return "";
         }
     }
 
