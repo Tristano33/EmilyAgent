@@ -31,6 +31,7 @@ public partial class MainWindow : Window
         {
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
             _viewModel.ReviewChangesRequested -= OnReviewChangesRequested;
+            _viewModel.DashboardRequested -= OnDashboardRequested;
         }
 
         _viewModel = DataContext as MainViewModel;
@@ -39,6 +40,7 @@ public partial class MainWindow : Window
         {
             _viewModel.PropertyChanged += OnViewModelPropertyChanged;
             _viewModel.ReviewChangesRequested += OnReviewChangesRequested;
+            _viewModel.DashboardRequested += OnDashboardRequested;
         }
 
         ApplyResponsiveLayout(_lastWidth > 0 ? _lastWidth : Width);
@@ -58,6 +60,24 @@ public partial class MainWindow : Window
         var window = new ChangeReviewWindow
         {
             DataContext = reviewViewModel
+        };
+        window.Show(this);
+    }
+
+    private void OnDashboardRequested()
+    {
+        if (_viewModel is null)
+            return;
+
+        var dashboardViewModel = _viewModel.CreateDashboard();
+        if (dashboardViewModel is null)
+            return;
+
+        dashboardViewModel.SecurityUpdated += (_, _) => _viewModel?.RefreshSecurityFromStorage();
+
+        var window = new DashboardWindow
+        {
+            DataContext = dashboardViewModel
         };
         window.Show(this);
     }

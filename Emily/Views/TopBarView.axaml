@@ -47,6 +47,10 @@
                         <TextBlock Text="▾" FontSize="11" Foreground="#8B94A8" VerticalAlignment="Center" />
                     </StackPanel>
                 </Border>
+                <Button Classes="secondary" Content="Dashboard" FontSize="11" Padding="10,5"
+                        Command="{Binding OpenDashboardCommand}"
+                        IsEnabled="{Binding HasActiveProject}"
+                        ToolTip.Tip="Abrir el dashboard del proyecto: cambios, contextos inyectados y seguridad" />
                 <Button Classes="panelToggle" Classes.active="{Binding IsInspectorVisible}"
                         Command="{Binding ToggleInspectorCommand}"
                         Content="◫" FontSize="14" Padding="8,5"

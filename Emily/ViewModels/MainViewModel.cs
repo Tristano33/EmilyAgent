@@ -57,6 +57,9 @@ public partial class MainViewModel : ViewModelBase
     /// <summary>Se dispara para abrir la ventana de revisión detallada de cambios.</summary>
     public event Action<string?>? ReviewChangesRequested;
 
+    /// <summary>Se dispara para abrir el dashboard del proyecto activo.</summary>
+    public event Action? DashboardRequested;
+
     public ObservableCollection<AgentModeViewModel> Modes { get; } = [];
     public ObservableCollection<ProjectViewModel> Projects { get; } = [];
 
@@ -525,6 +528,7 @@ public partial class MainViewModel : ViewModelBase
     public ICommand CloseSettingsCommand { get; }
     public ICommand SaveSettingsCommand { get; }
     public ICommand OpenChangeReviewCommand { get; }
+    public ICommand OpenDashboardCommand { get; }
     public ICommand ApproveToolCommand { get; }
     public ICommand DenyToolCommand { get; }
     public ICommand SaveNameEditCommand { get; }
@@ -587,6 +591,7 @@ public partial class MainViewModel : ViewModelBase
         CloseSettingsCommand = new RelayCommand(CloseSettings);
         SaveSettingsCommand = new RelayCommand(SaveSettings);
         OpenChangeReviewCommand = new RelayCommand(() => RequestReviewChanges(null));
+        OpenDashboardCommand = new RelayCommand(RequestDashboard);
         ApproveToolCommand = new RelayCommand(() => CompleteToolApproval(true));
         DenyToolCommand = new RelayCommand(() => CompleteToolApproval(false));
 
@@ -1683,6 +1688,34 @@ public partial class MainViewModel : ViewModelBase
     {
         if (ActiveProject is not null)
             ReloadProposals(ActiveProject);
+    }
+
+    private void RequestDashboard()
+    {
+        if (ActiveProject is not null)
+            DashboardRequested?.Invoke();
+    }
+
+    /// <summary>Crea el estado del dashboard del proyecto activo.</summary>
+    public ProjectDashboardViewModel? CreateDashboard()
+    {
+        var project = ActiveProject;
+        if (project is null)
+            return null;
+
+        EnsureLegacyChangesMigrated(project);
+        return new ProjectDashboardViewModel(
+            project.Model,
+            _changeProposals,
+            _securityScanner,
+            _workspace);
+    }
+
+    /// <summary>Refresca el panel de seguridad tras un análisis lanzado desde el dashboard.</summary>
+    public void RefreshSecurityFromStorage()
+    {
+        if (ActiveProject is not null)
+            LoadSecurity(ActiveProject);
     }
 
     private void SetChangesStatus(string message, bool isError)
