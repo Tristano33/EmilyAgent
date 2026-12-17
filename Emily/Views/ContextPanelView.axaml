@@ -246,6 +246,10 @@
                                         Command="{Binding ApplyAllChangesCommand}"
                                         IsEnabled="{Binding CanApplyPendingChanges}"
                                         FontSize="12" Padding="12,6" Margin="0,0,8,6" />
+                                <Button Classes="secondary" Content="{Binding RevertAppliedLabel}"
+                                        Command="{Binding RevertAllChangesCommand}"
+                                        IsEnabled="{Binding CanRevertAppliedChanges}"
+                                        FontSize="12" Padding="12,6" Margin="0,0,8,6" />
                                 <Button Classes="secondary" Content="Revisar ventana"
                                         Command="{Binding OpenChangeReviewCommand}"
                                         IsEnabled="{Binding HasChangeProposals}"

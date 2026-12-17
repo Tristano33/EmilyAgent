@@ -370,6 +370,7 @@ public partial class MainViewModel : ViewModelBase
     public bool HasChangeProposals => _allProposals.Count > 0;
     public bool HasVisibleChangeProposals => ChangeProposals.Count > 0;
     public bool CanApplyPendingChanges => _allProposals.Any(p => p.CanApply);
+    public bool CanRevertAppliedChanges => _allProposals.Any(p => p.CanRevert);
     public bool HasChangesStatus => !string.IsNullOrWhiteSpace(ChangesStatusMessage);
     public string ChangesStatusForeground => ChangesStatusIsError ? "#FF8A80" : "#A9B2C5";
     public string ChangesStatusBackground => ChangesStatusIsError ? "#2A181B" : "#11151E";
@@ -394,6 +395,15 @@ public partial class MainViewModel : ViewModelBase
         {
             var count = _allProposals.Count(p => p.CanApply);
             return count == 1 ? "Aplicar 1 pendiente" : $"Aplicar {count} pendientes";
+        }
+    }
+
+    public string RevertAppliedLabel
+    {
+        get
+        {
+            var count = _allProposals.Count(p => p.CanRevert);
+            return count == 1 ? "Revertir 1 aplicado" : $"Revertir {count} aplicados";
         }
     }
 
@@ -1129,10 +1139,12 @@ public partial class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasChangeProposals));
         OnPropertyChanged(nameof(HasVisibleChangeProposals));
         OnPropertyChanged(nameof(CanApplyPendingChanges));
+        OnPropertyChanged(nameof(CanRevertAppliedChanges));
         OnPropertyChanged(nameof(PendingFilterLabel));
         OnPropertyChanged(nameof(AppliedFilterLabel));
         OnPropertyChanged(nameof(HistoryFilterLabel));
         OnPropertyChanged(nameof(ApplyPendingLabel));
+        OnPropertyChanged(nameof(RevertAppliedLabel));
         OnPropertyChanged(nameof(ChangeFilterEmptyText));
     }
 
@@ -1875,6 +1887,8 @@ public partial class MainViewModel : ViewModelBase
 
         ReloadProposals(project);
         SetChangesStatus(message, isError);
+        if (!isError)
+            StartPostChangeChecks(project);
     }
 
     private void DiscardProposal(ChangeProposalViewModel proposal)
@@ -1940,6 +1954,8 @@ public partial class MainViewModel : ViewModelBase
 
         ReloadProposals(project);
         SetChangesStatus(message, isError);
+        if (!isError)
+            StartPostChangeChecks(project);
     }
 
     [RelayCommand]
@@ -1997,6 +2013,111 @@ public partial class MainViewModel : ViewModelBase
         else
         {
             SetChangesStatus($"{applied} aplicados, {errors.Count} con error. {errors[0]}", true);
+        }
+
+        if (applied > 0)
+            StartPostChangeChecks(project);
+    }
+
+    [RelayCommand]
+    private void RevertAllChanges()
+    {
+        var project = ActiveProject;
+        if (project is null)
+            return;
+
+        var applied = _allProposals.Where(p => p.CanRevert).ToList();
+        if (applied.Count == 0)
+        {
+            SetChangesStatus("No hay cambios aplicados para revertir.", false);
+            return;
+        }
+
+        var ids = applied.Select(p => p.Id).ToList();
+        var fileList = string.Join("\n", applied.Select(p => "· " + p.FilePath));
+        _pendingConfirm = () => ExecuteRevertAll(ids);
+        ConfirmTitle = applied.Count == 1 ? "Revertir cambio aplicado" : $"Revertir {applied.Count} cambios aplicados";
+        ConfirmMessage = $"Se restaurará el estado anterior de:\n{fileList}\n\nLos archivos modificados externamente no se tocarán.";
+        ConfirmAcceptLabel = applied.Count == 1 ? "Revertir cambio" : "Revertir cambios";
+        IsConfirmOpen = true;
+    }
+
+    private void ExecuteRevertAll(IReadOnlyList<string> proposalIds)
+    {
+        var project = ActiveProject;
+        if (project is null)
+            return;
+
+        var reverted = 0;
+        var errors = new List<string>();
+        for (var i = proposalIds.Count - 1; i >= 0; i--)
+        {
+            var proposalId = proposalIds[i];
+            var filePath = _allProposals.FirstOrDefault(p => string.Equals(p.Id, proposalId, StringComparison.Ordinal))?.FilePath ?? proposalId;
+            try
+            {
+                _changeProposals.Revert(project.Id, project.Model.Path, proposalId, ActiveSession?.Id);
+                reverted++;
+            }
+            catch (Exception ex)
+            {
+                errors.Add($"{filePath}: {ex.Message}");
+            }
+        }
+
+        ReloadProposals(project);
+        if (errors.Count == 0)
+        {
+            SetChangesStatus(
+                reverted == 1 ? "1 cambio revertido." : $"{reverted} cambios revertidos.",
+                false);
+        }
+        else
+        {
+            SetChangesStatus($"{reverted} revertidos, {errors.Count} con error. {errors[0]}", true);
+        }
+
+        if (reverted > 0)
+            StartPostChangeChecks(project);
+    }
+
+    /// <summary>Tras aplicar o revertir cambios se ejecutan verificaciones y se re-escanea seguridad.</summary>
+    private void StartPostChangeChecks(ProjectViewModel project)
+    {
+        if (!ReferenceEquals(ActiveProject, project))
+            return;
+
+        _ = RunPostChangeChecksAsync(project);
+    }
+
+    private async Task RunPostChangeChecksAsync(ProjectViewModel project)
+    {
+        try
+        {
+            var checks = await _verificationService.RunAsync(project.Model);
+            if (!ReferenceEquals(ActiveProject, project))
+                return;
+
+            Verifications.Clear();
+            foreach (var check in checks)
+                Verifications.Add(check);
+            OnPropertyChanged(nameof(HasVerifications));
+
+            var findings = await Task.Run(() => _securityScanner.Scan(project.Model));
+            if (!ReferenceEquals(ActiveProject, project))
+                return;
+
+            SecurityFindings.Clear();
+            foreach (var finding in findings)
+                SecurityFindings.Add(finding);
+            HasSecurityScan = true;
+            OnPropertyChanged(nameof(SecurityFindingsSummary));
+            OnPropertyChanged(nameof(HasSecurityFindings));
+            OnPropertyChanged(nameof(SecurityEmptyText));
+        }
+        catch
+        {
+            // Las comprobaciones posteriores no deben interrumpir la aplicación de cambios.
         }
     }
 
