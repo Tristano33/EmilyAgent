@@ -48,6 +48,16 @@ public sealed class ProjectToolFactory : IProjectToolService
         "run", "test", "audit", "ls", "outdated", "install", "ci", "--version"
     };
 
+    private static readonly HashSet<string> AllowedBunSubcommands = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "run", "test", "audit", "install", "ci", "outdated", "--version"
+    };
+
+    private static readonly HashSet<string> AllowedDenoSubcommands = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "task", "test", "lint", "check", "info", "--version"
+    };
+
     private static readonly HashSet<string> AllowedGitSubcommands = new(StringComparer.OrdinalIgnoreCase)
     {
         "status", "diff", "log", "branch", "show", "rev-parse", "ls-files"
@@ -88,7 +98,7 @@ public sealed class ProjectToolFactory : IProjectToolService
         new McpToolInfo("editar_archivo", "propone un cambio puntual reemplazando un fragmento exacto", true, "local"),
         new McpToolInfo("borrar_archivo", "propone eliminar un archivo pendiente de aprobación", true, "local"),
         new McpToolInfo("mover_archivo", "propone mover o renombrar un archivo (crea destino y borra origen)", true, "local"),
-        new McpToolInfo("ejecutar_comando", "ejecuta comandos permitidos (Laravel, npm, Pint, PHPStan, git)", true, "local"),
+        new McpToolInfo("ejecutar_comando", "ejecuta comandos permitidos (Laravel, npm, bun, deno, Pint, PHPStan, git)", true, "local"),
         new McpToolInfo("ejecutar_verificacion", "ejecuta las verificaciones detectadas", true, "local"),
         new McpToolInfo("analizar_seguridad", "analiza riesgos OWASP del proyecto", true, "local")
     ];
@@ -145,7 +155,7 @@ public sealed class ProjectToolFactory : IProjectToolService
                 (string comando, CancellationToken cancellationToken = default) =>
                     RunCommandAsync(root, comando, cancellationToken),
                 "ejecutar_comando",
-                "Ejecuta un comando permitido del proyecto (php artisan, composer, npm run, pint, phpstan, git de solo lectura, rg)."),
+                "Ejecuta un comando permitido del proyecto (php artisan, composer, npm run, bun run, deno task, pint, phpstan, git de solo lectura, rg)."),
             AIFunctionFactory.Create(
                 async (string nombre = "", CancellationToken cancellationToken = default) =>
                     await RunVerificationAsync(project, nombre, cancellationToken),
@@ -781,6 +791,20 @@ public sealed class ProjectToolFactory : IProjectToolService
             if (rest.Count == 0 || !AllowedNpmSubcommands.Contains(rest[0]))
                 return new(null, [], $"subcomando de npm no permitido: {(rest.Count > 0 ? rest[0] : "(vacío)")}");
             return new("npm", rest, null);
+        }
+
+        if (head.Equals("bun", StringComparison.OrdinalIgnoreCase))
+        {
+            if (rest.Count == 0 || !AllowedBunSubcommands.Contains(rest[0]))
+                return new(null, [], $"subcomando de bun no permitido: {(rest.Count > 0 ? rest[0] : "(vacío)")}");
+            return new("bun", rest, null);
+        }
+
+        if (head.Equals("deno", StringComparison.OrdinalIgnoreCase))
+        {
+            if (rest.Count == 0 || !AllowedDenoSubcommands.Contains(rest[0]))
+                return new(null, [], $"subcomando de deno no permitido: {(rest.Count > 0 ? rest[0] : "(vacío)")}");
+            return new("deno", rest, null);
         }
 
         if (head.Equals("git", StringComparison.OrdinalIgnoreCase))
