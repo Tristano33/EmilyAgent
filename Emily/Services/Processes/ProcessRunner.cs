@@ -69,40 +69,64 @@ public static class ProcessRunner
         CancellationToken cancellationToken = default)
     {
         var args = arguments.ToList();
+        var resolved = ResolveCommand(fileName);
+        var executable = resolved ?? fileName;
         var startInfo = new ProcessStartInfo
         {
-            FileName = fileName,
             WorkingDirectory = workingDirectory,
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             CreateNoWindow = true
         };
-        foreach (var arg in args)
-            startInfo.ArgumentList.Add(arg);
+
+        if (OperatingSystem.IsWindows() && IsBatchScript(executable))
+        {
+            // .cmd y .bat (npm.cmd, composer.bat) necesitan cmd.exe para ejecutarse.
+            startInfo.FileName = Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe";
+            startInfo.Arguments = BuildCmdArguments(executable, args);
+        }
+        else
+        {
+            startInfo.FileName = executable;
+            foreach (var arg in args)
+                startInfo.ArgumentList.Add(arg);
+        }
+
         RemoveSensitiveEnvironment(startInfo);
+        ApplyEffectivePath(startInfo);
 
         var display = args.Count == 0 ? fileName : $"{fileName} {string.Join(' ', args)}";
         return RunCoreAsync(startInfo, display, timeout, cancellationToken);
     }
 
     /// <summary>Comprueba si un ejecutable existe en el PATH (o como ruta explícita).</summary>
-    public static bool CommandExists(string command)
+    public static bool CommandExists(string command) => ResolveCommand(command) is not null;
+
+    /// <summary>
+    /// Resuelve un comando a la ruta completa de su ejecutable. En Windows aplica PATHEXT
+    /// (.exe, .cmd, .bat...) y también consulta el PATH de usuario y de máquina del registro,
+    /// por si el proceso heredó un PATH antiguo tras instalar una herramienta.
+    /// </summary>
+    public static string? ResolveCommand(string command)
     {
         if (string.IsNullOrWhiteSpace(command))
-            return false;
+            return null;
 
-        if (command.Contains('/') || command.Contains('\\'))
-            return File.Exists(command);
+        var trimmed = command.Trim().Trim('"');
+        if (trimmed.Length == 0)
+            return null;
 
-        var path = Environment.GetEnvironmentVariable("PATH") ?? "";
-        foreach (var directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        if (trimmed.Contains('/') || trimmed.Contains('\\'))
+            return FindExecutable(trimmed);
+
+        foreach (var directory in EnumerateSearchDirectories())
         {
             try
             {
-                var candidate = Path.Combine(directory, command);
-                if (File.Exists(candidate))
-                    return true;
+                var found = FindExecutable(Path.Combine(directory, trimmed));
+                if (found is not null)
+                    return found;
             }
             catch
             {
@@ -110,7 +134,125 @@ public static class ProcessRunner
             }
         }
 
-        return false;
+        return null;
+    }
+
+    private static string? FindExecutable(string candidate)
+    {
+        try
+        {
+            if (File.Exists(candidate))
+                return Path.GetFullPath(candidate);
+
+            if (!OperatingSystem.IsWindows() || Path.HasExtension(candidate))
+                return null;
+
+            foreach (var extension in GetWindowsExtensions())
+            {
+                var withExtension = candidate + extension;
+                if (File.Exists(withExtension))
+                    return Path.GetFullPath(withExtension);
+            }
+        }
+        catch
+        {
+            // Ruta inválida: se ignora.
+        }
+
+        return null;
+    }
+
+    private static IEnumerable<string> EnumerateSearchDirectories()
+    {
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var seen = new HashSet<string>(comparer);
+
+        IEnumerable<string> ReadPath(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                yield break;
+
+            foreach (var raw in value.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var directory = raw.Trim().Trim('"');
+                if (directory.Length > 0 && seen.Add(directory))
+                    yield return directory;
+            }
+        }
+
+        foreach (var directory in ReadPath(Environment.GetEnvironmentVariable("PATH")))
+            yield return directory;
+
+        if (!OperatingSystem.IsWindows())
+            yield break;
+
+        foreach (var directory in ReadPath(ReadRegistryPath(EnvironmentVariableTarget.User)))
+            yield return directory;
+        foreach (var directory in ReadPath(ReadRegistryPath(EnvironmentVariableTarget.Machine)))
+            yield return directory;
+    }
+
+    private static string? ReadRegistryPath(EnvironmentVariableTarget target)
+    {
+        try
+        {
+            return Environment.GetEnvironmentVariable("Path", target);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static string[] GetWindowsExtensions()
+    {
+        var value = Environment.GetEnvironmentVariable("PATHEXT");
+        if (string.IsNullOrWhiteSpace(value))
+            value = ".COM;.EXE;.BAT;.CMD";
+
+        var extensions = value
+            .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(extension => extension.StartsWith('.'))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        return extensions.Length > 0 ? extensions : [".COM", ".EXE", ".BAT", ".CMD"];
+    }
+
+    private static bool IsBatchScript(string path)
+    {
+        var extension = Path.GetExtension(path);
+        return extension.Equals(".cmd", StringComparison.OrdinalIgnoreCase) ||
+               extension.Equals(".bat", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string BuildCmdArguments(string scriptPath, IReadOnlyList<string> args)
+    {
+        static string Quote(string value)
+        {
+            if (value.Length == 0)
+                return "\"\"";
+            return value.IndexOfAny([' ', '\t', '"', '&', '|', '<', '>', '^', '(', ')']) >= 0
+                ? "\"" + value.Replace("\"", "\"\"") + "\""
+                : value;
+        }
+
+        var commandLine = "\"" + scriptPath + "\"";
+        if (args.Count > 0)
+            commandLine += " " + string.Join(' ', args.Select(Quote));
+        return "/d /s /c \"" + commandLine + "\"";
+    }
+
+    private static void ApplyEffectivePath(ProcessStartInfo startInfo)
+    {
+        var value = string.Join(Path.PathSeparator, EnumerateSearchDirectories());
+        if (value.Length == 0)
+            return;
+
+        var existingKey = startInfo.Environment.Keys.FirstOrDefault(
+            key => key.Equals("PATH", StringComparison.OrdinalIgnoreCase));
+        if (existingKey is not null)
+            startInfo.Environment.Remove(existingKey);
+        startInfo.Environment["PATH"] = value;
     }
 
     private static async Task<ProcessResult> RunCoreAsync(
