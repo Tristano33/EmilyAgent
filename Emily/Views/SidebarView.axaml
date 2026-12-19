@@ -120,7 +120,8 @@
                                                         <Border Classes="sessionCard" Classes.active="{Binding IsSelected}">
                                                             <StackPanel Spacing="2">
                                                                 <TextBlock Text="{Binding Title}" FontSize="12" Foreground="#E6E9F0" TextWrapping="Wrap" />
-                                                                <TextBlock Text="{Binding MetaText}" FontSize="10" Foreground="#808CA3" />
+                                                                <TextBlock Text="{Binding MetaText}" FontSize="10" Foreground="#808CA3"
+                                                                           ToolTip.Tip="{Binding RecoveryNote}" />
                                                             </StackPanel>
                                                         </Border>
                                                     </Button>
@@ -140,6 +141,17 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
+
+                                    <!-- Reparar sesiones dañadas -->
+                                    <Button Theme="{StaticResource BareButton}"
+                                            Command="{Binding RepairSessionsCommand}"
+                                            IsVisible="{Binding HasDamagedSessions}"
+                                            Margin="0,0,0,2">
+                                        <Border Background="#2A2018" BorderBrush="#5A3B22" BorderThickness="1" CornerRadius="6" Padding="8,5">
+                                            <TextBlock Text="⚠ Reparar sesiones dañadas" FontSize="11" Foreground="#F0B37E"
+                                                       HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
+                                        </Border>
+                                    </Button>
 
                                     <!-- Crear sesión en este proyecto -->
                                     <Button Theme="{StaticResource BareButton}"

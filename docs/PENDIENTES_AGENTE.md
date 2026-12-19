@@ -1,6 +1,6 @@
 # Qué le falta al agente para programar, refactorizar y sanitizar en Laravel
 
-Estado revisado tras la segunda tanda de mejoras (verificaciones previas, línea base de Refactor, métricas, IDOR/Form Requests, secretos, re-escaneo dirigido, memoria por proyecto, presupuesto de tokens, `mover_archivo` ampliado, `composer require` con confirmación, tests del propio Emily y publicación self-contained documentada).
+Estado revisado tras la segunda tanda de mejoras (verificaciones previas, línea base de Refactor, métricas, IDOR/Form Requests, secretos, re-escaneo dirigido, memoria por proyecto, presupuesto de tokens, `mover_archivo` ampliado, `composer require` con confirmación, tests del propio Emily y publicación self-contained verificada y recuperación de sesiones dañadas).
 
 ## 1. Ciclo editar → verificar → corregir
 
@@ -28,12 +28,13 @@ Estado revisado tras la segunda tanda de mejoras (verificaciones previas, línea
   - `mover_archivo` admite archivos y carpetas (hasta 200 entradas) y destino carpeta (o terminado en `/`).
   - Recalcula namespaces PHP bajo `App\` y actualiza FQN/`use` en PHP de `app`, `routes`, `config`, `database` y `tests` (máx. 40 archivos, 512 KB) e imports relativos/`@/` en JS/Vue/TS. Todo en un único `ProposeBatch`.
 - `leer_archivo(ruta, desde, hasta)` y `buscar_patron(patron, extension, contexto)`.
-- `mapa_proyecto` con estructura, dependencias y convenciones detectadas; ahora `metricas_proyecto` calcula tamaño, complejidad aproximada, acoplamiento y duplicación de funciones.
+- `mapa_proyecto` con estructura, dependencias y convenciones detectadas, más reglas por versión de Laravel (10/11/12 y anteriores), relaciones entre modelos (`$this->hasMany`, `belongsTo`, `belongsToMany`, etc.), rutas literales con su controlador/acción y acciones públicas de cada controlador. `metricas_proyecto` calcula tamaño, complejidad aproximada, acoplamiento y duplicación de funciones.
 - `ejecutar_comando` permite además `composer require` (con `confirmado=true` obligatorio; sin él pide confirmación explícita), `composer audit` y `php -l <archivo.php>`. Al ejecutar `composer require` se muestra el diff LCS de `composer.json` y un resumen de cambios de `composer.lock`.
 
 ### Pendiente
 
-- El mapa no analiza relaciones ni contenido de rutas/controladores, solo estructura y dependencias.
+- Las rutas se muestran literales: no se resuelven prefijos de grupo ni middlewares aplicados por ruta.
+- Las relaciones se detectan por el primer argumento de `$this->...(...::class)`; no se resuelven relaciones polimórficas dinámicas ni relaciones declaradas en traits.
 
 ## 3. Sanitización
 
@@ -66,11 +67,12 @@ Estado revisado tras la segunda tanda de mejoras (verificaciones previas, línea
 ### Implementado
 
 - El prompt inyecta mapa, convenciones, dependencias, versión de Laravel y rama.
+- El mapa incluye reglas específicas de la versión de Laravel detectada (bootstrap/app.php y providers en 11/12; Kernel, RouteServiceProvider y config/app.php en 10 y anteriores).
 - Memoria por proyecto (`ProjectStateCache.ProjectMemory`): se añade al publicar un informe de seguridad y al compactar sesiones; las últimas 20 entradas se inyectan en el prompt (sección Memoria del proyecto) y el agente dispone de ella en sesiones nuevas del mismo proyecto.
 
 ### Pendiente
 
-- Convenciones específicas por versión de Laravel (estructura de bootstrap o de rutas según versión): se apoya en el mapa real y la versión detectada, sin reglas por versión.
+- (ninguno en esta sección)
 
 ## 6. Calidad y distribución de Emily
 
@@ -82,22 +84,25 @@ Estado revisado tras la segunda tanda de mejoras (verificaciones previas, línea
   - `SessionCompactor` (umbral y checkpoint).
   - `SecurityScanner` (IDOR ausente/presente, secretos `.env`, re-escaneo dirigido).
   - `ProjectMetrics`.
-- Tests en ejecución: 9/9 correctos.
-- Publicación self-contained documentada (no ejecutada todavía):
+- Recuperación de sesiones dañadas: `JsonSessionStore.RepairProject` revisa la caché, la copia `.bak` y los journals; reconstruye sesiones huérfanas desde su journal, quita líneas corruptas guardando antes `.corrupt.bak`, reconstruye checkpoints inválidos, marca las sesiones afectadas con aviso ⚠ y conserva el resto. Se ejecuta al abrir el proyecto y hay botón «⚠ Reparar sesiones dañadas» en la barra lateral. Las pruebas cubren reparación, uso de copia de seguridad y mapa.
+- Tests en ejecución: 12/12 correctos.
+- Publicación self-contained ejecutada y empaquetada:
 
 ```bash
-dotnet publish Emily/Emily.csproj -c Release -r win-x64 --self-contained true
+dotnet publish Emily/Emily.csproj -p:PublishProfile=win-x64 --source https://api.nuget.org/v3/index.json
 ```
+
+Genera `artifacts/publish/win-x64/` con `Emily.exe`, runtime de .NET incluido (unos 220 MB) y el ZIP portable `artifacts/release/Emily-0.1.0-win-x64.zip` (75 MB). El perfil está en `Emily/Properties/PublishProfiles/win-x64.pubxml`. No se abrió la app publicada para probarla visualmente.
 
 ### Pendiente
 
-- Instalador (MSIX/Inno Setup) y firma del ejecutable.
-- Ejecutar y verificar la publicación self-contained en una máquina sin SDK de .NET.
+- Instalador (MSIX/Inno Setup) y firma del ejecutable: no hay Inno Setup, NSIS ni WiX en esta máquina; por ahora la distribución es el ZIP portable.
+- Probar el ZIP en una máquina sin SDK de .NET y revisar visualmente la UI en ejecución.
 
 ## Orden recomendado (siguiente tanda)
 
 | Prioridad | Cambio | Impacto |
 | --- | --- | --- |
-| 1 | Bloqueo duro al agotar el presupuesto de tokens | Control de coste real |
-| 2 | Reglas por versión de Laravel y análisis de relaciones del mapa | Mejor contexto y propuestas |
-| 3 | Publicación self-contained verificada e instalador | Distribución sin SDK |
+| 1 | Instalador firmado y prueba del ZIP en una máquina sin .NET | Distribución final |
+| 2 | Bloqueo duro al agotar el presupuesto de tokens | Control de coste real |
+| 3 | Resolver prefijos de grupo y middlewares en rutas | Contexto más preciso |

@@ -25,6 +25,8 @@ public sealed class CachedSession
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.Now;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.Now;
     public string JournalFile { get; set; } = "";
+    public bool IsCorrupted { get; set; }
+    public string RecoveryNote { get; set; } = "";
     public List<SessionAttachment> Attachments { get; set; } = [];
     public SessionCheckpoint? Checkpoint { get; set; }
 }

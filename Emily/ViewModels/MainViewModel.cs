@@ -972,7 +972,8 @@ public partial class MainViewModel : ViewModelBase
             RequestRenameProject,
             RequestDeleteProject,
             RequestRenameSession,
-            RequestDeleteSession);
+            RequestDeleteSession,
+            RepairSessions);
 
     private ProjectStateCache TryLoadProjectState(string projectId)
     {
@@ -2255,6 +2256,40 @@ public partial class MainViewModel : ViewModelBase
             SelectSession(next, next.Sessions[0]);
         else
             SelectProjectOnly(next);
+    }
+
+    private void RepairSessions(ProjectViewModel project)
+    {
+        var activeId = ReferenceEquals(ActiveProject, project) ? ActiveSession?.Id : null;
+        Emily.Services.Storage.SessionRecoveryReport report;
+        try
+        {
+            report = _workspace.RepairSessions(project.Id);
+        }
+        catch (Exception ex)
+        {
+            WorkspaceNotice = $"No se pudieron reparar las sesiones: {ex.Message}";
+            return;
+        }
+
+        project.ReloadSessions();
+        OnPropertyChanged(nameof(ActiveSessionSubtitle));
+        WorkspaceNotice = report.HasIssues
+            ? $"Sesiones revisadas: {report.Summary}."
+            : "Las sesiones ya estaban sanas.";
+
+        if (!ReferenceEquals(ActiveProject, project))
+            return;
+
+        var target = activeId is null
+            ? null
+            : project.Sessions.FirstOrDefault(s => string.Equals(s.Id, activeId, StringComparison.Ordinal));
+        if (target is not null)
+            SelectSession(project, target);
+        else if (project.Sessions.Count > 0)
+            SelectSession(project, project.Sessions[0]);
+        else
+            SelectProjectOnly(project);
     }
 
     private void DeleteSession(ProjectViewModel project, SessionViewModel session)

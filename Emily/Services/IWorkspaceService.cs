@@ -28,6 +28,9 @@ public interface IWorkspaceService
     IReadOnlyList<ChatMessage> LoadContextMessages(string projectId, string sessionId);
     void FlushSession(string projectId, string sessionId);
 
+    // Recuperación de sesiones dañadas (caché corrupta, journals truncados o huérfanos).
+    SessionRecoveryReport RepairSessions(string projectId);
+
     // Caché de estado por proyecto (instantánea, sesión activa, verificaciones y seguridad).
     ProjectStateCache LoadProjectState(string projectId);
     void SaveProjectState(ProjectStateCache state);

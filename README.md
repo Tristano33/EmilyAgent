@@ -44,6 +44,24 @@ Si usas la solución:
 dotnet build Practica.slnx
 ```
 
+## Publicar para Windows (sin .NET instalado)
+
+```bash
+dotnet publish Emily/Emily.csproj -p:PublishProfile=win-x64 --source https://api.nuget.org/v3/index.json
+```
+
+El resultado queda en `artifacts/publish/win-x64/` (`Emily.exe` + runtime incluido). Para generar un ZIP portable:
+
+```powershell
+Compress-Archive -Path "artifacts/publish/win-x64/*" -DestinationPath "artifacts/release/Emily-0.1.0-win-x64.zip" -Force
+```
+
+No hace falta tener .NET instalado en la máquina de destino. La primera versión se distribuye como ZIP portable; falta instalador y firma del ejecutable.
+
+## Recuperar sesiones dañadas
+
+Al abrir un proyecto, Emily revisa `sessions.cache.json`, su copia `.bak.json` y los journals de cada sesión. Si una caché está corrupta se usa la copia de seguridad; si faltan sesiones se reconstruyen desde su journal; las líneas truncadas se quitan tras guardar una copia `.corrupt.bak`. Las sesiones afectadas muestran ⚠ y el botón «⚠ Reparar sesiones dañadas» en la barra lateral vuelve a lanzar la reparación. El resto de sesiones sigue funcionando.
+
 ## Configuración
 
 En Ajustes (⚙) de la app puedes configurar:

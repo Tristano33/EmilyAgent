@@ -18,6 +18,8 @@ public partial class SessionViewModel : ViewModelBase
     public string Title => _model.Title;
     public string UpdatedLabel => _model.UpdatedLabel;
     public string Summary => _model.Summary;
+    public bool IsCorrupted => _model.IsCorrupted;
+    public string RecoveryNote => _model.RecoveryNote;
 
     public ObservableCollection<ChatMessageViewModel> Messages { get; } = [];
 
@@ -36,9 +38,11 @@ public partial class SessionViewModel : ViewModelBase
         _ => "Desarrollo"
     };
 
-    public string MetaText => string.IsNullOrWhiteSpace(Summary)
-        ? UpdatedLabel
-        : $"{UpdatedLabel} · {Summary}";
+    public string MetaText => IsCorrupted
+        ? $"⚠ {UpdatedLabel} · {Summary}"
+        : string.IsNullOrWhiteSpace(Summary)
+            ? UpdatedLabel
+            : $"{UpdatedLabel} · {Summary}";
 
     public IRelayCommand SelectCommand { get; }
     public ICommand RenameCommand { get; }
@@ -74,6 +78,8 @@ public partial class SessionViewModel : ViewModelBase
         OnPropertyChanged(nameof(UpdatedLabel));
         OnPropertyChanged(nameof(Summary));
         OnPropertyChanged(nameof(MetaText));
+        OnPropertyChanged(nameof(IsCorrupted));
+        OnPropertyChanged(nameof(RecoveryNote));
         OnPropertyChanged(nameof(ModeLabel));
     }
 

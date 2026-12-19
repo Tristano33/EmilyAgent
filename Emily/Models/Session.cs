@@ -10,4 +10,6 @@ public sealed class Session
     public AgentModeKind Mode { get; set; } = AgentModeKind.Development;
     public string UpdatedLabel { get; set; } = "ahora";
     public string Summary { get; set; } = "";
+    public bool IsCorrupted { get; set; }
+    public string RecoveryNote { get; set; } = "";
 }

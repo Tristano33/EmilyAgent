@@ -443,12 +443,27 @@ public sealed class WorkspaceService : IWorkspaceService
         _sessionMeta.Remove(Key(projectId, sessionId));
         SaveProjectCache(project);
 
-        TryDeleteFile(Path.Combine(
-            _baseDirectory,
-            "projects",
-            Sanitize(projectId),
-            "journal",
-            Sanitize(sessionId) + ".jsonl"));
+        try
+        {
+            _sessionStore.DeleteMessageJournal(projectId, sessionId);
+        }
+        catch
+        {
+            // El journal se puede quedar en disco sin afectar al resto.
+        }
+    }
+
+    public SessionRecoveryReport RepairSessions(string projectId)
+    {
+        var project = FindProject(projectId);
+        var report = _sessionStore.RepairProject(projectId);
+
+        // Recargar las sesiones reparadas y limpiar metadatos antiguos del proyecto.
+        foreach (var session in project.Sessions)
+            _sessionMeta.Remove(Key(projectId, session.Id));
+
+        Hydrate(project);
+        return report;
     }
 
     public ProjectStateCache LoadProjectState(string projectId) =>
@@ -522,6 +537,8 @@ public sealed class WorkspaceService : IWorkspaceService
 
     private void Hydrate(Project project)
     {
+        // Repara de forma transparente caché corrupta, journals con líneas dañadas y sesiones huérfanas.
+        _sessionStore.RepairProject(project.Id);
         var cache = _sessionStore.LoadProject(project.Id);
 
         if (cache is { Sessions.Count: > 0 })
@@ -540,7 +557,9 @@ public sealed class WorkspaceService : IWorkspaceService
                     Title = string.IsNullOrWhiteSpace(cached.Title) ? "Nueva sesión" : cached.Title,
                     Mode = cached.Mode,
                     UpdatedLabel = string.IsNullOrWhiteSpace(cached.UpdatedLabel) ? "ahora" : cached.UpdatedLabel,
-                    Summary = cached.Summary ?? ""
+                    Summary = cached.Summary ?? "",
+                    IsCorrupted = cached.IsCorrupted,
+                    RecoveryNote = cached.RecoveryNote ?? ""
                 };
 
                 project.Sessions.Add(session);
@@ -712,6 +731,8 @@ public sealed class WorkspaceService : IWorkspaceService
         CreatedAt = cached.CreatedAt,
         UpdatedAt = cached.UpdatedAt,
         JournalFile = cached.JournalFile,
+        IsCorrupted = cached.IsCorrupted,
+        RecoveryNote = cached.RecoveryNote ?? "",
         Attachments = cached.Attachments?.ToList() ?? [],
         Checkpoint = cached.Checkpoint is null
             ? null

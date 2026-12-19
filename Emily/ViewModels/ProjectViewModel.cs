@@ -18,6 +18,7 @@ public partial class ProjectViewModel : ViewModelBase
     private readonly Action<ProjectViewModel> _onDeleteProject;
     private readonly Action<ProjectViewModel, SessionViewModel> _onRenameSession;
     private readonly Action<ProjectViewModel, SessionViewModel> _onDeleteSession;
+    private readonly Action<ProjectViewModel> _onRepairSessions;
 
     public Project Model => _model;
     public string Id => _model.Id;
@@ -47,6 +48,9 @@ public partial class ProjectViewModel : ViewModelBase
     public IRelayCommand NewSessionCommand { get; }
     public ICommand RenameCommand { get; }
     public ICommand DeleteCommand { get; }
+    public ICommand RepairSessionsCommand { get; }
+
+    public bool HasDamagedSessions => _model.Sessions.Any(s => s.IsCorrupted);
 
     public ProjectViewModel(
         Project model,
@@ -55,7 +59,8 @@ public partial class ProjectViewModel : ViewModelBase
         Action<ProjectViewModel> onRenameProject,
         Action<ProjectViewModel> onDeleteProject,
         Action<ProjectViewModel, SessionViewModel> onRenameSession,
-        Action<ProjectViewModel, SessionViewModel> onDeleteSession)
+        Action<ProjectViewModel, SessionViewModel> onDeleteSession,
+        Action<ProjectViewModel> onRepairSessions)
     {
         _model = model;
         _onSelectSession = onSelectSession;
@@ -64,6 +69,7 @@ public partial class ProjectViewModel : ViewModelBase
         _onDeleteProject = onDeleteProject;
         _onRenameSession = onRenameSession;
         _onDeleteSession = onDeleteSession;
+        _onRepairSessions = onRepairSessions;
 
         foreach (var session in model.Sessions)
         {
@@ -74,6 +80,7 @@ public partial class ProjectViewModel : ViewModelBase
         NewSessionCommand = new RelayCommand(() => _onNewSession(this));
         RenameCommand = new RelayCommand(() => _onRenameProject(this));
         DeleteCommand = new RelayCommand(() => _onDeleteProject(this));
+        RepairSessionsCommand = new RelayCommand(() => _onRepairSessions(this));
     }
 
     public SessionViewModel AddSession(Session session)
@@ -102,6 +109,16 @@ public partial class ProjectViewModel : ViewModelBase
     {
         OnPropertyChanged(nameof(SessionsLabel));
         OnPropertyChanged(nameof(SummaryLine));
+        OnPropertyChanged(nameof(HasDamagedSessions));
+    }
+
+    /// <summary>Reconstruye la lista visible de sesiones tras reparar la caché o los journals.</summary>
+    public void ReloadSessions()
+    {
+        Sessions.Clear();
+        foreach (var session in _model.Sessions)
+            Sessions.Add(CreateSessionViewModel(session));
+        NotifySessionsChanged();
     }
 
     private SessionViewModel CreateSessionViewModel(Session session) =>
