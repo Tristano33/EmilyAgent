@@ -8,18 +8,18 @@
     <Grid RowDefinitions="Auto,*,Auto">
 
         <!-- Cabecera de sesión -->
-        <Border Grid.Row="0" BorderBrush="#232838" BorderThickness="0,0,0,1" Padding="22,13">
+        <Border Grid.Row="0" BorderBrush="#202838" BorderThickness="0,0,0,1" Padding="22,13">
             <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Spacing="3" VerticalAlignment="Center">
                     <Grid ColumnDefinitions="*,Auto">
-                        <TextBlock Text="{Binding ActiveSessionTitle}" FontSize="16" FontWeight="SemiBold" Foreground="#F0F2F7"
+                        <TextBlock Text="{Binding ActiveSessionTitle}" FontSize="16" FontWeight="SemiBold" Foreground="#F4F6FB"
                                    TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                        <Border Grid.Column="1" Background="#2A181B" BorderBrush="#7A2A26" BorderThickness="1" CornerRadius="10"
+                        <Border Grid.Column="1" Background="#2E181C" BorderBrush="#8F3A33" BorderThickness="1" CornerRadius="10"
                                 Padding="8,2" VerticalAlignment="Center" Margin="9,0,0,0">
                             <TextBlock Text="{Binding ActiveSessionModeLabel}" FontSize="10" Foreground="#FF8A80" FontWeight="SemiBold" />
                         </Border>
                     </Grid>
-                    <TextBlock Text="{Binding ActiveSessionSubtitle}" FontSize="12" Foreground="#8B94A8"
+                    <TextBlock Text="{Binding ActiveSessionSubtitle}" FontSize="12" Foreground="#8E99AF"
                                TextTrimming="CharacterEllipsis" />
                 </StackPanel>
                 <Button x:Name="NewSessionButton" Grid.Column="1" Classes="secondary newSessionButton"
@@ -50,9 +50,9 @@
                                 <Grid>
                                     <!-- Mensaje del usuario -->
                                     <StackPanel IsVisible="{Binding IsUser}" HorizontalAlignment="Right" Spacing="4" MaxWidth="640">
-                                        <TextBlock Text="{Binding AuthorTimeLabel}" FontSize="10" Foreground="#6B7385"
+                                        <TextBlock Text="{Binding AuthorTimeLabel}" FontSize="10" Foreground="#6C778D"
                                                    HorizontalAlignment="Right" Margin="0,0,4,0" />
-                                        <Border Background="#222A3B" BorderBrush="#333D55" BorderThickness="1"
+                                        <Border Background="#232D43" BorderBrush="#333D55" BorderThickness="1"
                                                 CornerRadius="12,12,4,12" Padding="14,11">
                                             <SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap"
                                                                  FontSize="13" Foreground="#E6E9F0" />
@@ -63,16 +63,16 @@
                                     <Border IsVisible="{Binding IsAssistant}" Classes="assistantCard" Classes.error="{Binding IsError}">
                                         <StackPanel Spacing="10">
                                             <StackPanel Orientation="Horizontal" Spacing="9">
-                                                <Border Width="26" Height="26" CornerRadius="7" Background="#E23B2E">
-                                                    <TextBlock Text="E" Foreground="White" FontWeight="Bold" FontSize="13"
+                                                <Border Width="26" Height="26" CornerRadius="7" Background="{StaticResource AccentGradient}">
+                                                    <TextBlock Text="{Binding AgentInitial}" Foreground="White" FontWeight="Bold" FontSize="13"
                                                                HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                 </Border>
-                                                <TextBlock Text="Emily" FontWeight="SemiBold" FontSize="13" Foreground="#F0F2F7"
+                                                <TextBlock Text="{Binding AgentName}" FontWeight="SemiBold" FontSize="13" Foreground="#F4F6FB"
                                                            VerticalAlignment="Center" />
-                                                <Border Background="#1B2233" CornerRadius="9" Padding="7,2" VerticalAlignment="Center">
+                                                <Border Background="#222B40" CornerRadius="9" Padding="7,2" VerticalAlignment="Center">
                                                     <TextBlock Text="{Binding AssistantBadgeLabel}" FontSize="10" Foreground="#8FBFFF" />
                                                 </Border>
-                                                <TextBlock Text="{Binding TimeLabel}" FontSize="10" Foreground="#6B7385"
+                                                <TextBlock Text="{Binding TimeLabel}" FontSize="10" Foreground="#6C778D"
                                                            VerticalAlignment="Center" />
                                             </StackPanel>
 
@@ -97,14 +97,14 @@
                                                                                FontWeight="SemiBold" VerticalAlignment="Center" />
                                                                 </Grid>
                                                                 <TextBlock Text="{Binding ArgumentsPreview}" Classes="mono"
-                                                                           FontSize="10" Foreground="#7C8599" TextWrapping="Wrap"
+                                                                           FontSize="10" Foreground="#808CA3" TextWrapping="Wrap"
                                                                            IsVisible="{Binding HasArguments}" />
                                                                 <StackPanel IsVisible="{Binding HasResult}" Spacing="3">
                                                                     <ScrollViewer MaxHeight="{Binding ResultMaxHeight}"
                                                                                   VerticalScrollBarVisibility="Auto"
                                                                                   HorizontalScrollBarVisibility="Disabled">
                                                                         <SelectableTextBlock Text="{Binding ResultPreview}" FontSize="11"
-                                                                                             Foreground="#A9B2C5" TextWrapping="Wrap" />
+                                                                                             Foreground="#AEB9CE" TextWrapping="Wrap" />
                                                                     </ScrollViewer>
                                                                     <Button Classes="ghost" Content="{Binding ExpandToggleLabel}"
                                                                             IsVisible="{Binding HasLongResult}"
@@ -130,21 +130,25 @@
             <!-- Estado vacío -->
             <StackPanel IsVisible="{Binding IsChatEmpty}" VerticalAlignment="Center" HorizontalAlignment="Center"
                         Spacing="12" Margin="32" MaxWidth="480">
-                <Border Width="44" Height="44" CornerRadius="12" Background="#E23B2E" HorizontalAlignment="Center">
-                    <TextBlock Text="E" Foreground="White" FontWeight="Bold" FontSize="20"
+                <Border Width="44" Height="44" CornerRadius="12" Background="{StaticResource AccentGradient}" HorizontalAlignment="Center">
+                    <TextBlock Text="{Binding AgentInitial}" Foreground="White" FontWeight="Bold" FontSize="20"
                                HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
-                <TextBlock Text="{Binding EmptyChatTitle}" FontSize="18" FontWeight="SemiBold" Foreground="#F0F2F7"
+                <TextBlock Text="{Binding EmptyChatTitle}" FontSize="18" FontWeight="SemiBold" Foreground="#F4F6FB"
                            HorizontalAlignment="Center" />
-                <TextBlock TextWrapping="Wrap" TextAlignment="Center" FontSize="13" Foreground="#8B94A8"
+                <TextBlock TextWrapping="Wrap" TextAlignment="Center" FontSize="13" Foreground="#8E99AF"
                            Text="{Binding EmptyChatDescription}" />
             </StackPanel>
         </Grid>
 
         <!-- Composer -->
-        <Border Grid.Row="2" BorderBrush="#232838" BorderThickness="0,1,0,0" Background="#12151D" Padding="22,12">
-            <Border Background="#181C27" BorderBrush="#2A3142" BorderThickness="1" CornerRadius="12" Padding="12">
+        <Border Grid.Row="2" BorderBrush="#202838" BorderThickness="0,1,0,0" Background="#0F131C" Padding="22,12">
+            <Border Background="#181C27" BorderBrush="#2B3549" BorderThickness="1" CornerRadius="12" Padding="12">
                 <StackPanel Spacing="8">
+                    <Border IsVisible="{Binding HasTokenBudgetWarning}"
+                            Background="#2A2416" BorderBrush="#7A5C1E" BorderThickness="1" CornerRadius="8" Padding="10,6">
+                        <TextBlock Text="{Binding TokenBudgetWarningText}" FontSize="11" Foreground="#E3B341" TextWrapping="Wrap" />
+                    </Border>
                     <!-- Adjuntos al contexto: se envuelven según el ancho disponible -->
                     <ItemsControl ItemsSource="{Binding Attachments}">
                         <ItemsControl.ItemsPanel>
@@ -156,14 +160,14 @@
                             <DataTemplate x:DataType="vm:AttachmentViewModel">
                                 <Border Classes="chip" Padding="8,3" Margin="0,0,6,5" MaxWidth="280">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <TextBlock Text="{Binding DisplayText}" FontSize="11" Foreground="#A9B2C5"
+                                        <TextBlock Text="{Binding DisplayText}" FontSize="11" Foreground="#AEB9CE"
                                                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                         <Button Theme="{StaticResource BareButton}"
                                                 Command="{Binding RemoveCommand}"
                                                 Width="16" Height="16" CornerRadius="4"
                                                 HorizontalAlignment="Center" VerticalAlignment="Center"
                                                 ToolTip.Tip="Quitar del contexto">
-                                            <TextBlock Text="×" FontSize="12" Foreground="#8B94A8"
+                                            <TextBlock Text="×" FontSize="12" Foreground="#8E99AF"
                                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
                                         </Button>
                                     </StackPanel>
@@ -174,9 +178,9 @@
 
                     <!-- Menú inline para añadir adjuntos -->
                     <Border IsVisible="{Binding IsAttachMenuOpen}"
-                            Background="#141822" BorderBrush="#2A3142" BorderThickness="1" CornerRadius="8" Padding="9,7">
+                            Background="#141B2B" BorderBrush="#2B3549" BorderThickness="1" CornerRadius="8" Padding="9,7">
                         <StackPanel Spacing="6">
-                            <TextBlock Text="AÑADIR AL CONTEXTO" FontSize="10" FontWeight="SemiBold" Foreground="#7C8599" LetterSpacing="1" />
+                            <TextBlock Text="AÑADIR AL CONTEXTO" FontSize="10" FontWeight="SemiBold" Foreground="#808CA3" LetterSpacing="1" />
                             <WrapPanel Orientation="Horizontal">
                                 <Button Classes="secondary" Content="＋ Archivo"
                                         Command="{Binding AttachCommand}" CommandParameter="Archivo"
@@ -200,7 +204,7 @@
                              Foreground="#E6E9F0" FontSize="13" Padding="4,2" />
                     <Grid ColumnDefinitions="*,Auto">
                         <TextBlock Text="{Binding ComposerHint}"
-                                   FontSize="11" Foreground="#6B7385" VerticalAlignment="Center"
+                                   FontSize="11" Foreground="#6C778D" VerticalAlignment="Center"
                                    TextTrimming="CharacterEllipsis" />
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="8,0,0,0">
                             <Button Classes="ghost" Content="Adjuntar" FontSize="12" Padding="10,7"
@@ -209,7 +213,12 @@
                             <Button x:Name="SendButton" Classes="primary" Content="Enviar  ↑" FontSize="12" Padding="14,7"
                                     Command="{Binding SendMessageCommand}"
                                     IsEnabled="{Binding CanSend}"
+                                    IsVisible="{Binding !IsBusy}"
                                     ToolTip.Tip="Enviar mensaje (Enter)" />
+                            <Button x:Name="StopButton" Classes="secondary" Content="Detener  ■" FontSize="12" Padding="14,7"
+                                    Command="{Binding StopResponseCommand}"
+                                    IsVisible="{Binding IsBusy}"
+                                    ToolTip.Tip="Detener la respuesta en curso" />
                         </StackPanel>
                     </Grid>
                 </StackPanel>

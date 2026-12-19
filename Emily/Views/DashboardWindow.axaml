@@ -10,7 +10,7 @@
         MinWidth="640" MinHeight="480"
         WindowStartupLocation="CenterOwner"
         RequestedThemeVariant="Dark"
-        Background="#0F1117"
+        Background="#0B0E15"
         FontFamily="Inter, DejaVu Sans"
         KeyDown="OnWindowKeyDown">
 
@@ -19,13 +19,13 @@
         <!-- Cabecera -->
         <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,12">
             <StackPanel Spacing="4" Margin="0,0,12,0">
-                <TextBlock Text="Dashboard del proyecto" FontSize="18" FontWeight="SemiBold" Foreground="#F0F2F7" />
+                <TextBlock Text="Dashboard del proyecto" FontSize="18" FontWeight="SemiBold" Foreground="#F4F6FB" />
                 <TextBlock Text="{Binding ProjectName}" Classes="mono" FontSize="12" Foreground="#8FBFFF" TextWrapping="Wrap" />
-                <TextBlock Text="{Binding ProjectPath}" Classes="mono" FontSize="11" Foreground="#7C8599" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding ProjectPath}" Classes="mono" FontSize="11" Foreground="#808CA3" TextWrapping="Wrap" />
                 <WrapPanel Orientation="Horizontal">
-                    <TextBlock Text="{Binding StackSummary}" FontSize="11" Foreground="#8B94A8" Margin="0,0,10,0" />
-                    <TextBlock Text="Rama:" FontSize="11" Foreground="#8B94A8" Margin="0,0,4,0" />
-                    <TextBlock Text="{Binding Branch}" Classes="mono" FontSize="11" Foreground="#8B94A8" />
+                    <TextBlock Text="{Binding StackSummary}" FontSize="11" Foreground="#8E99AF" Margin="0,0,10,0" />
+                    <TextBlock Text="Rama:" FontSize="11" Foreground="#8E99AF" Margin="0,0,4,0" />
+                    <TextBlock Text="{Binding Branch}" Classes="mono" FontSize="11" Foreground="#8E99AF" />
                 </WrapPanel>
             </StackPanel>
 
@@ -37,7 +37,7 @@
 
         <!-- Pestañas -->
         <Border Grid.Row="1" Classes="card" Padding="4" Margin="0,0,0,12">
-            <Grid ColumnDefinitions="*,*,*,*">
+            <Grid ColumnDefinitions="*,*,*,*,*">
                 <Button Theme="{StaticResource BareButton}"
                         Command="{Binding SelectTabCommand}" CommandParameter="Summary">
                     <Border Classes="tab" Classes.active="{Binding IsSummaryTabSelected}" Padding="6,6">
@@ -62,6 +62,12 @@
                         <TextBlock Text="Seguridad" />
                     </Border>
                 </Button>
+                <Button Grid.Column="4" Theme="{StaticResource BareButton}"
+                        Command="{Binding SelectTabCommand}" CommandParameter="Report">
+                    <Border Classes="tab" Classes.active="{Binding IsReportTabSelected}" Padding="6,6">
+                        <TextBlock Text="Informe IA" />
+                    </Border>
+                </Button>
             </Grid>
         </Border>
 
@@ -75,29 +81,29 @@
                         <Border Classes="card" Width="250" Margin="0,0,12,12">
                             <StackPanel Spacing="4">
                                 <TextBlock Classes="caption" Text="SESIONES" FontSize="10" />
-                                <TextBlock Text="{Binding SessionsLabel}" FontSize="26" FontWeight="Bold" Foreground="#F0F2F7" />
-                                <TextBlock Text="Sesiones del proyecto" FontSize="11" Foreground="#8B94A8" />
+                                <TextBlock Text="{Binding SessionsLabel}" FontSize="26" FontWeight="Bold" Foreground="#F4F6FB" />
+                                <TextBlock Text="Sesiones del proyecto" FontSize="11" Foreground="#8E99AF" />
                             </StackPanel>
                         </Border>
                         <Border Classes="card" Width="250" Margin="0,0,12,12">
                             <StackPanel Spacing="4">
                                 <TextBlock Classes="caption" Text="CAMBIOS" FontSize="10" />
-                                <TextBlock Text="{Binding ChangesLabel}" FontSize="26" FontWeight="Bold" Foreground="#F0F2F7" />
-                                <TextBlock Text="{Binding ChangesDetailLabel}" FontSize="11" Foreground="#8B94A8" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding ChangesLabel}" FontSize="26" FontWeight="Bold" Foreground="#F4F6FB" />
+                                <TextBlock Text="{Binding ChangesDetailLabel}" FontSize="11" Foreground="#8E99AF" TextWrapping="Wrap" />
                             </StackPanel>
                         </Border>
                         <Border Classes="card" Width="250" Margin="0,0,12,12">
                             <StackPanel Spacing="4">
                                 <TextBlock Classes="caption" Text="CONTEXTOS INYECTADOS" FontSize="10" />
-                                <TextBlock Text="{Binding AttachmentsLabel}" FontSize="26" FontWeight="Bold" Foreground="#F0F2F7" />
-                                <TextBlock Text="{Binding AttachmentsDetailLabel}" FontSize="11" Foreground="#8B94A8" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding AttachmentsLabel}" FontSize="26" FontWeight="Bold" Foreground="#F4F6FB" />
+                                <TextBlock Text="{Binding AttachmentsDetailLabel}" FontSize="11" Foreground="#8E99AF" TextWrapping="Wrap" />
                             </StackPanel>
                         </Border>
                         <Border Classes="card" Width="250" Margin="0,0,0,12">
                             <StackPanel Spacing="4">
                                 <TextBlock Classes="caption" Text="SEGURIDAD" FontSize="10" />
-                                <TextBlock Text="{Binding FindingsLabel}" FontSize="26" FontWeight="Bold" Foreground="#F0F2F7" />
-                                <TextBlock Text="{Binding FindingsDetailLabel}" FontSize="11" Foreground="#8B94A8" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding FindingsLabel}" FontSize="26" FontWeight="Bold" Foreground="#F4F6FB" />
+                                <TextBlock Text="{Binding FindingsDetailLabel}" FontSize="11" Foreground="#8E99AF" TextWrapping="Wrap" />
                             </StackPanel>
                         </Border>
                     </WrapPanel>
@@ -114,9 +120,12 @@
                                         FontSize="12" Padding="12,6" Margin="0,0,8,6" />
                                 <Button Classes="secondary" Content="Ver seguridad"
                                         Command="{Binding SelectTabCommand}" CommandParameter="Security"
+                                        FontSize="12" Padding="12,6" Margin="0,0,8,6" />
+                                <Button Classes="secondary" Content="Ver informe IA"
+                                        Command="{Binding SelectTabCommand}" CommandParameter="Report"
                                         FontSize="12" Padding="12,6" Margin="0,0,0,6" />
                             </WrapPanel>
-                            <TextBlock Text="El dashboard muestra solo datos reales de este proyecto: cambios de todas sus sesiones, contexto enviado al agente en cada sesión y el último análisis de seguridad."
+                            <TextBlock Text="El dashboard muestra solo datos reales de este proyecto: cambios de todas sus sesiones, contexto enviado al agente en cada sesión, el último análisis de seguridad y el informe publicado por la IA."
                                        FontSize="12" Foreground="#9AA3B5" TextWrapping="Wrap" />
                         </StackPanel>
                     </Border>
@@ -128,29 +137,29 @@
                         <StackPanel Spacing="9">
                             <Grid ColumnDefinitions="*,Auto">
                                 <TextBlock Classes="caption" Text="CAMBIOS DEL PROYECTO" FontSize="10" />
-                                <TextBlock Grid.Column="1" Text="{Binding ChangesDetailLabel}" FontSize="10" Foreground="#8B94A8" />
+                                <TextBlock Grid.Column="1" Text="{Binding ChangesDetailLabel}" FontSize="10" Foreground="#8E99AF" />
                             </Grid>
                             <TextBlock IsVisible="{Binding !HasChanges}" Text="{Binding ChangesEmptyText}"
-                                       FontSize="12" Foreground="#8B94A8" TextWrapping="Wrap" />
+                                       FontSize="12" Foreground="#8E99AF" TextWrapping="Wrap" />
 
                             <ItemsControl ItemsSource="{Binding Changes}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:DashboardChangeItem">
-                                        <Border Background="#0E1118" BorderBrush="#222838" BorderThickness="1" CornerRadius="8"
+                                        <Border Background="#0C111B" BorderBrush="#222838" BorderThickness="1" CornerRadius="8"
                                                 Padding="11,8" Margin="0,0,0,8">
                                             <StackPanel Spacing="4">
                                                 <Grid ColumnDefinitions="*,Auto">
                                                     <TextBlock Text="{Binding FilePath}" Classes="mono" Foreground="#8FBFFF"
                                                                FontSize="11" TextWrapping="Wrap" Margin="0,0,8,0" />
-                                                    <Border Grid.Column="1" Background="#1B2233" CornerRadius="4" Padding="6,1" VerticalAlignment="Top">
+                                                    <Border Grid.Column="1" Background="#222B40" CornerRadius="4" Padding="6,1" VerticalAlignment="Top">
                                                         <TextBlock Text="{Binding StatusLabel}" FontSize="10" Foreground="{Binding StatusBrush}" FontWeight="SemiBold" />
                                                     </Border>
                                                 </Grid>
                                                 <WrapPanel Orientation="Horizontal">
-                                                    <TextBlock Text="Sesión:" FontSize="10" Foreground="#8B94A8" Margin="0,0,4,0" />
-                                                    <TextBlock Text="{Binding SessionTitle}" FontSize="10" Foreground="#8B94A8" Margin="0,0,8,0" TextTrimming="CharacterEllipsis" MaxWidth="300" />
-                                                    <TextBlock Text="{Binding KindLabel}" FontSize="10" Foreground="#8B94A8" Margin="0,0,8,0" />
-                                                    <TextBlock Text="{Binding LinesLabel}" Classes="mono" Foreground="#A9B2C5" FontSize="10" />
+                                                    <TextBlock Text="Sesión:" FontSize="10" Foreground="#8E99AF" Margin="0,0,4,0" />
+                                                    <TextBlock Text="{Binding SessionTitle}" FontSize="10" Foreground="#8E99AF" Margin="0,0,8,0" TextTrimming="CharacterEllipsis" MaxWidth="300" />
+                                                    <TextBlock Text="{Binding KindLabel}" FontSize="10" Foreground="#8E99AF" Margin="0,0,8,0" />
+                                                    <TextBlock Text="{Binding LinesLabel}" Classes="mono" Foreground="#AEB9CE" FontSize="10" />
                                                 </WrapPanel>
                                                 <TextBlock Text="{Binding Note}" IsVisible="{Binding HasNote}" FontSize="11" Foreground="#9AA3B5" TextWrapping="Wrap" />
                                             </StackPanel>
@@ -168,8 +177,8 @@
                         <StackPanel Spacing="9">
                             <TextBlock Classes="caption" Text="CONTEXTO BASE INYECTADO EN CADA TURNO" FontSize="10" />
                             <TextBlock Text="Estos datos se añaden al prompt del agente en todas las sesiones del proyecto: ruta, stack, rama y mapa del proyecto."
-                                       FontSize="11" Foreground="#8B94A8" TextWrapping="Wrap" />
-                            <Border Background="#0E1118" BorderBrush="#222838" BorderThickness="1" CornerRadius="8" Padding="10,8">
+                                       FontSize="11" Foreground="#8E99AF" TextWrapping="Wrap" />
+                            <Border Background="#0C111B" BorderBrush="#222838" BorderThickness="1" CornerRadius="8" Padding="10,8">
                                 <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto">
                                     <SelectableTextBlock Text="{Binding InjectedBaseContext}" Classes="mono" FontSize="11"
                                                          Foreground="#C9D1E0" TextWrapping="Wrap" />
@@ -182,37 +191,37 @@
                         <StackPanel Spacing="9">
                             <TextBlock Classes="caption" Text="CONTEXTO POR SESIÓN" FontSize="10" />
                             <TextBlock IsVisible="{Binding !HasContexts}" Text="{Binding ContextsEmptyText}"
-                                       FontSize="12" Foreground="#8B94A8" TextWrapping="Wrap" />
+                                       FontSize="12" Foreground="#8E99AF" TextWrapping="Wrap" />
 
                             <ItemsControl ItemsSource="{Binding Contexts}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:DashboardContextItem">
-                                        <Border Background="#0E1118" BorderBrush="#222838" BorderThickness="1" CornerRadius="8"
+                                        <Border Background="#0C111B" BorderBrush="#222838" BorderThickness="1" CornerRadius="8"
                                                 Padding="11,9" Margin="0,0,0,8">
                                             <StackPanel Spacing="6">
                                                 <Grid ColumnDefinitions="*,Auto">
                                                     <TextBlock Text="{Binding SessionTitle}" FontSize="12" FontWeight="SemiBold"
-                                                               Foreground="#F0F2F7" TextWrapping="Wrap" Margin="0,0,8,0" />
-                                                    <Border Grid.Column="1" Background="#1B2233" CornerRadius="4" Padding="6,1" VerticalAlignment="Top">
+                                                               Foreground="#F4F6FB" TextWrapping="Wrap" Margin="0,0,8,0" />
+                                                    <Border Grid.Column="1" Background="#222B40" CornerRadius="4" Padding="6,1" VerticalAlignment="Top">
                                                         <TextBlock Text="{Binding ModeLabel}" FontSize="10" Foreground="#8FBFFF" />
                                                     </Border>
                                                 </Grid>
-                                                <TextBlock Text="{Binding SessionInfoLabel}" FontSize="10" Foreground="#7C8599" />
+                                                <TextBlock Text="{Binding SessionInfoLabel}" FontSize="10" Foreground="#808CA3" />
 
                                                 <StackPanel Spacing="2">
-                                                    <TextBlock Text="{Binding AttachmentsLabel}" Classes="caption" FontSize="9" Foreground="#8B94A8" />
+                                                    <TextBlock Text="{Binding AttachmentsLabel}" Classes="caption" FontSize="9" Foreground="#8E99AF" />
                                                     <TextBlock Text="{Binding AttachmentsText}" IsVisible="{Binding HasAttachments}"
                                                                Classes="mono" FontSize="10" Foreground="#C9D1E0" TextWrapping="Wrap" />
                                                 </StackPanel>
 
                                                 <StackPanel Spacing="2">
-                                                    <TextBlock Text="{Binding TouchedFilesLabel}" Classes="caption" FontSize="9" Foreground="#8B94A8" />
+                                                    <TextBlock Text="{Binding TouchedFilesLabel}" Classes="caption" FontSize="9" Foreground="#8E99AF" />
                                                     <TextBlock Text="{Binding TouchedFilesText}" IsVisible="{Binding HasTouchedFiles}"
                                                                Classes="mono" FontSize="10" Foreground="#C9D1E0" TextWrapping="Wrap" />
                                                 </StackPanel>
 
                                                 <StackPanel Spacing="2">
-                                                    <TextBlock Classes="caption" Text="MEMORIA DE LA SESIÓN" FontSize="9" Foreground="#8B94A8" />
+                                                    <TextBlock Classes="caption" Text="MEMORIA DE LA SESIÓN" FontSize="9" Foreground="#8E99AF" />
                                                     <TextBlock Text="{Binding MemorySummary}" FontSize="11" Foreground="#9AA3B5" TextWrapping="Wrap" />
                                                 </StackPanel>
                                             </StackPanel>
@@ -247,7 +256,7 @@
                                        FontSize="11" Foreground="#FF8A80" TextWrapping="Wrap" />
 
                             <TextBlock IsVisible="{Binding !HasSecurityFindings}" Text="{Binding SecurityEmptyText}"
-                                       FontSize="12" Foreground="#8B94A8" TextWrapping="Wrap" />
+                                       FontSize="12" Foreground="#8E99AF" TextWrapping="Wrap" />
 
                             <ItemsControl ItemsSource="{Binding SecurityFindings}">
                                 <ItemsControl.ItemTemplate>
@@ -261,13 +270,13 @@
                                                         <TextBlock Classes="badge" Text="{Binding Severity}" />
                                                     </Border>
                                                     <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="12" FontWeight="SemiBold"
-                                                               Foreground="#F0F2F7" TextWrapping="Wrap" />
+                                                               Foreground="#F4F6FB" TextWrapping="Wrap" />
                                                 </Grid>
                                                 <TextBlock Text="{Binding Location}" Classes="mono" Foreground="#A9A2B5" FontSize="11" TextWrapping="Wrap" />
                                                 <TextBlock Text="{Binding Snippet}" IsVisible="{Binding HasSnippet}"
                                                            Classes="mono" Foreground="#C9D1E0" FontSize="10" TextWrapping="Wrap" Margin="0,4,0,0" />
                                                 <TextBlock Text="{Binding Remediation}" IsVisible="{Binding HasRemediation}"
-                                                           FontSize="10" Foreground="#8B94A8" TextWrapping="Wrap" Margin="0,3,0,0" />
+                                                           FontSize="10" Foreground="#8E99AF" TextWrapping="Wrap" Margin="0,3,0,0" />
                                             </StackPanel>
                                         </Border>
                                     </DataTemplate>
@@ -280,6 +289,91 @@
                         <StackPanel Spacing="9">
                             <TextBlock Classes="caption" Text="SANITIZACIÓN" FontSize="10" />
                             <TextBlock Text="Revisa validación con Form Requests, autorización con Policies/Gates, escape de salida en Vue (evita v-html), listas blancas en modelos ($fillable) y dependencias con composer audit / npm audit."
+                                       FontSize="12" Foreground="#9AA3B5" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- ══════════ INFORME IA ══════════ -->
+                <StackPanel Spacing="14" IsVisible="{Binding IsReportTabSelected}">
+                    <TextBlock IsVisible="{Binding HasStatusMessage}" Text="{Binding StatusMessage}"
+                               FontSize="11" Foreground="#FF8A80" TextWrapping="Wrap" />
+                    <Border Classes="card" IsVisible="{Binding !HasPublishedReport}">
+                        <StackPanel Spacing="7">
+                            <TextBlock Classes="caption" Text="INFORME DE SEGURIDAD DE LA IA" FontSize="10" />
+                            <TextBlock Text="{Binding PublishedReportEmptyText}"
+                                       FontSize="12" Foreground="#8E99AF" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card" IsVisible="{Binding HasPublishedReport}">
+                        <StackPanel Spacing="10">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Classes="caption" Text="INFORME DE SEGURIDAD DE LA IA" FontSize="10" />
+                                <TextBlock Grid.Column="1" Text="{Binding PublishedReportMetaLabel}" FontSize="10" Foreground="#8E99AF" />
+                            </Grid>
+                            <TextBlock Text="{Binding PublishedReportTitle}" FontSize="16" FontWeight="SemiBold"
+                                       Foreground="#F4F6FB" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding PublishedReportSummary}" IsVisible="{Binding HasPublishedReportSummary}"
+                                       FontSize="12" Foreground="#C9D1E0" TextWrapping="Wrap" />
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Classes="caption" Text="VULNERABILIDADES" FontSize="10" />
+                                <TextBlock Grid.Column="1" Text="{Binding PublishedReportCountLabel}" FontSize="10" Foreground="#FF8A80" />
+                            </Grid>
+
+                            <ItemsControl ItemsSource="{Binding ReportVulnerabilities}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:SecurityReportItemViewModel">
+                                        <Border Background="{Binding CardBackground}" BorderBrush="{Binding CardBorder}" BorderThickness="1"
+                                                CornerRadius="8" Padding="11,8" Margin="0,0,0,8">
+                                            <StackPanel Spacing="3">
+                                                <Grid ColumnDefinitions="Auto,*">
+                                                    <Border Background="{Binding SeverityBackground}" CornerRadius="4" Padding="6,1"
+                                                            VerticalAlignment="Top" Margin="0,0,8,0">
+                                                        <TextBlock Classes="badge" Text="{Binding Severity}" />
+                                                    </Border>
+                                                    <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="12" FontWeight="SemiBold"
+                                                               Foreground="#F4F6FB" TextWrapping="Wrap" />
+                                                </Grid>
+                                                <TextBlock Text="{Binding Location}" Classes="mono" Foreground="#A9A2B5" FontSize="11" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding Description}" IsVisible="{Binding HasDescription}"
+                                                           FontSize="11" Foreground="#C9D1E0" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                                <TextBlock Text="{Binding Evidence}" IsVisible="{Binding HasEvidence}"
+                                                           Classes="mono" Foreground="#C9D1E0" FontSize="10" TextWrapping="Wrap" Margin="0,3,0,0" />
+                                                <TextBlock Text="{Binding Remediation}" IsVisible="{Binding HasRemediation}"
+                                                           FontSize="10" Foreground="#8E99AF" TextWrapping="Wrap" Margin="0,3,0,0" />
+                                                <StackPanel Spacing="5" Margin="0,8,0,0">
+                                                    <TextBlock Text="{Binding DecisionLabel}" FontSize="10" Foreground="#A9A2B5" />
+                                                    <WrapPanel Orientation="Horizontal">
+                                                        <Button Content="Importante" Command="{Binding MarkImportantCommand}"
+                                                                Background="{Binding ImportantButtonBackground}" Foreground="{Binding ImportantButtonForeground}"
+                                                                BorderBrush="{Binding ImportantButtonBorder}" BorderThickness="1" CornerRadius="6"
+                                                                FontSize="11" Padding="10,4" Margin="0,0,6,4" />
+                                                        <Button Content="No importante" Command="{Binding MarkNotImportantCommand}"
+                                                                Background="{Binding NotImportantButtonBackground}" Foreground="{Binding NotImportantButtonForeground}"
+                                                                BorderBrush="{Binding NotImportantButtonBorder}" BorderThickness="1" CornerRadius="6"
+                                                                FontSize="11" Padding="10,4" Margin="0,0,6,4" />
+                                                        <Button Content="Arreglar" Command="{Binding FixCommand}"
+                                                                Background="#2F6FA8" Foreground="#FFFFFF" BorderBrush="#3F82BF" BorderThickness="1" CornerRadius="6"
+                                                                FontSize="11" FontWeight="SemiBold" Padding="10,4" Margin="0,0,0,4" />
+                                                    </WrapPanel>
+                                                    <TextBox Text="{Binding DeveloperComment, Mode=TwoWay}"
+                                                             PlaceholderText="Comentario para Emily al arreglar (opcional)..."
+                                                             FontSize="11" Background="#0E1420" Foreground="#E6ECF5" BorderBrush="#2A3345" BorderThickness="1"
+                                                             CornerRadius="6" Padding="8,5" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card" IsVisible="{Binding HasPublishedReport}">
+                        <StackPanel Spacing="7">
+                            <TextBlock Classes="caption" Text="CÓMO SE PUBLICA" FontSize="10" />
+                            <TextBlock Text="Este informe lo redacta y publica la IA con la herramienta publicar_dashboard_seguridad. Emily recibe el informe y tus marcas de importancia y comentarios en cada mensaje. Marca qué vulnerabilidades te importan, escribe un comentario y pulsa «Arreglar» para que Emily corrija solo esa."
                                        FontSize="12" Foreground="#9AA3B5" TextWrapping="Wrap" />
                         </StackPanel>
                     </Border>

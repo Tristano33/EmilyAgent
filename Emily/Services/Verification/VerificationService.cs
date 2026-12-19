@@ -7,18 +7,20 @@ using System.Threading;
 using System.Threading.Tasks;
 using Emily.Models;
 using Emily.Services.Processes;
+using Emily.Services.Projects;
 using Emily.Services.Storage;
 
 namespace Emily.Services.Verification;
 
 /// <summary>
 /// Detecta y ejecuta verificaciones reales del proyecto (Pint, PHPStan, artisan test,
-/// scripts npm y npm audit). Los resultados se guardan en la caché de estado del proyecto.
+/// scripts y auditoría de npm/Bun y tareas de Deno). Los resultados se guardan en la caché de estado del proyecto.
 /// </summary>
 public sealed class VerificationService : IVerificationService
 {
     private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(120);
     private static readonly TimeSpan AuditTimeout = TimeSpan.FromSeconds(45);
+    private static readonly string[] JavaScriptCheckScripts = ["lint", "typecheck", "build"];
 
     private sealed record CheckDefinition(
         string Name,
@@ -39,11 +41,50 @@ public sealed class VerificationService : IVerificationService
 
     public IReadOnlyList<VerificationCheck> GetChecks(Project project)
     {
-        var cached = _stateStore.Load(project.Id);
-        if (cached.Verifications.Count > 0)
-            return cached.Verifications.ToList();
+        var definitions = DetectDefinitions(project);
+        var cached = _stateStore.Load(project.Id).Verifications;
+        if (definitions.Count == 0)
+            return cached.ToList();
 
-        return DetectPending(project);
+        var checks = new List<VerificationCheck>(definitions.Count);
+        foreach (var definition in definitions)
+        {
+            if (!definition.IsRunnable)
+            {
+                // Las detecciones estáticas se recalculan siempre para no quedarse
+                // con un «no disponible» viejo cuando el entorno cambia.
+                checks.Add(new VerificationCheck(definition.Name, definition.StaticResult ?? "no disponible", true, false));
+                continue;
+            }
+
+            var previous = cached.FirstOrDefault(c =>
+                string.Equals(c.Name, definition.Name, StringComparison.OrdinalIgnoreCase));
+            checks.Add(previous ?? new VerificationCheck(definition.Name, "pendiente", false, true));
+        }
+
+        if (!SameChecks(cached, checks))
+            _stateStore.Update(project.Id, state => state.Verifications = checks.ToList());
+
+        return checks;
+    }
+
+    private static bool SameChecks(IReadOnlyList<VerificationCheck> a, IReadOnlyList<VerificationCheck> b)
+    {
+        if (a.Count != b.Count)
+            return false;
+
+        for (var i = 0; i < a.Count; i++)
+        {
+            if (!string.Equals(a[i].Name, b[i].Name, StringComparison.Ordinal) ||
+                !string.Equals(a[i].Result, b[i].Result, StringComparison.Ordinal) ||
+                a[i].HasWarning != b[i].HasWarning ||
+                a[i].IsPending != b[i].IsPending)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public async Task<IReadOnlyList<VerificationCheck>> RunAsync(
@@ -82,21 +123,65 @@ public sealed class VerificationService : IVerificationService
         return merged;
     }
 
-    private IReadOnlyList<VerificationCheck> DetectPending(Project project)
+    public async Task<RefactorBaseline> CaptureBaselineAsync(
+        Project project,
+        string? sessionId = null,
+        CancellationToken cancellationToken = default)
     {
-        var definitions = DetectDefinitions(project);
-        var checks = new List<VerificationCheck>();
-
-        foreach (var definition in definitions)
+        var checks = await RunAsync(project, null, cancellationToken).ConfigureAwait(false);
+        var baseline = new RefactorBaseline
         {
-            if (definition.IsRunnable)
-                checks.Add(new VerificationCheck(definition.Name, "pendiente", false, true));
-            else
-                checks.Add(new VerificationCheck(definition.Name, definition.StaticResult ?? "no disponible", true, false));
+            SessionId = sessionId ?? "",
+            CapturedAt = DateTimeOffset.Now,
+            Checks = checks.Select(c => new VerificationCheck(c.Name, c.Result, c.HasWarning, c.IsPending)).ToList()
+        };
+
+        _stateStore.Update(project.Id, state => state.RefactorBaseline = baseline);
+        return baseline;
+    }
+
+    public RefactorBaseline? GetBaseline(Project project) => _stateStore.Load(project.Id).RefactorBaseline;
+
+    public BaselineComparison? CompareWithBaseline(Project project)
+    {
+        var state = _stateStore.Load(project.Id);
+        var baseline = state.RefactorBaseline;
+        if (baseline is null || baseline.Checks.Count == 0)
+            return null;
+
+        var current = state.Verifications;
+        var regressions = new List<string>();
+        var improvements = new List<string>();
+        var stillFailing = new List<string>();
+
+        foreach (var before in baseline.Checks)
+        {
+            var now = current.FirstOrDefault(c =>
+                string.Equals(c.Name, before.Name, StringComparison.OrdinalIgnoreCase));
+            if (now is null || now.IsPending)
+                continue;
+
+            var wasPassing = IsPassing(before);
+            var isPassing = IsPassing(now);
+            if (wasPassing && !isPassing)
+                regressions.Add($"{before.Name}: «{before.Result}» → «{now.Result}»");
+            else if (!wasPassing && isPassing)
+                improvements.Add($"{before.Name}: «{before.Result}» → «{now.Result}»");
+            else if (!wasPassing && !isPassing && !string.Equals(before.Result, now.Result, StringComparison.Ordinal))
+                stillFailing.Add($"{before.Name}: «{now.Result}»");
         }
 
-        return checks;
+        return new BaselineComparison(baseline.CapturedAt, regressions, improvements, stillFailing);
     }
+
+    public void ClearBaseline(Project project)
+    {
+        _stateStore.Update(project.Id, state => state.RefactorBaseline = null);
+    }
+
+    private static bool IsPassing(VerificationCheck check) =>
+        !check.HasWarning && !check.IsPending &&
+        check.Result.StartsWith("✓", StringComparison.Ordinal);
 
     private static List<CheckDefinition> DetectDefinitions(Project project)
     {
@@ -171,64 +256,95 @@ public sealed class VerificationService : IVerificationService
             }
         }
 
-        var packageJsonPath = Path.Combine(root, "package.json");
-        if (File.Exists(packageJsonPath))
+        var jsToolchain = JavaScriptToolchainDetector.Detect(root);
+        if (jsToolchain is not null)
         {
-            var scripts = ReadPackageScripts(packageJsonPath);
-            var hasNpm = ProcessRunner.CommandExists("npm");
-
-            if (!hasNpm)
+            if (!jsToolchain.IsInstalled)
             {
-                definitions.Add(new CheckDefinition("Node", "npm no disponible"));
+                definitions.Add(new CheckDefinition(
+                    jsToolchain.RuntimeLabel,
+                    $"{jsToolchain.Executable} no disponible"));
+            }
+            else if (jsToolchain.Manager == JavaScriptPackageManager.Deno)
+            {
+                var tasks = ReadDenoTasks(root);
+                var addedTask = false;
+                foreach (var script in JavaScriptCheckScripts)
+                {
+                    if (!tasks.Contains(script))
+                        continue;
+                    definitions.Add(new CheckDefinition(
+                        $"deno task {script}",
+                        FileName: "deno",
+                        Arguments: ["task", script],
+                        Timeout: DefaultTimeout));
+                    addedTask = true;
+                }
+                if (!addedTask)
+                {
+                    definitions.Add(new CheckDefinition(
+                        "Deno",
+                        "sin tareas lint, typecheck o build en deno.json"));
+                }
             }
             else
             {
-                var addedScript = false;
+                var packageJsonPath = Path.Combine(root, "package.json");
+                var scripts = File.Exists(packageJsonPath)
+                    ? ReadPackageScripts(packageJsonPath)
+                    : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var executable = jsToolchain.Executable;
 
-                if (scripts.Contains("lint"))
+                foreach (var script in JavaScriptCheckScripts)
                 {
+                    if (!scripts.Contains(script))
+                        continue;
                     definitions.Add(new CheckDefinition(
-                        "npm run lint",
-                        FileName: "npm",
-                        Arguments: ["run", "lint"],
+                        $"{executable} run {script}",
+                        FileName: executable,
+                        Arguments: ["run", script],
                         Timeout: DefaultTimeout));
-                    addedScript = true;
                 }
 
-                if (scripts.Contains("typecheck"))
-                {
-                    definitions.Add(new CheckDefinition(
-                        "npm run typecheck",
-                        FileName: "npm",
-                        Arguments: ["run", "typecheck"],
-                        Timeout: DefaultTimeout));
-                    addedScript = true;
-                }
-
-                if (scripts.Contains("build"))
-                {
-                    definitions.Add(new CheckDefinition(
-                        "npm run build",
-                        FileName: "npm",
-                        Arguments: ["run", "build"],
-                        Timeout: DefaultTimeout));
-                    addedScript = true;
-                }
-
-                definitions.Add(new CheckDefinition(
-                    "npm audit",
-                    FileName: "npm",
-                    Arguments: ["audit", "--audit-level=high"],
-                    Timeout: AuditTimeout));
-
-                if (!addedScript)
-                {
-                    // npm audit ya se añade siempre; no hace falta un aviso extra.
-                }
+                definitions.Add(jsToolchain.Manager == JavaScriptPackageManager.Bun
+                    ? new CheckDefinition("bun audit", FileName: executable, Arguments: ["audit"], Timeout: AuditTimeout)
+                    : new CheckDefinition("npm audit", FileName: executable, Arguments: ["audit", "--audit-level=high"], Timeout: AuditTimeout));
             }
         }
 
         return definitions;
+    }
+
+    private static HashSet<string> ReadDenoTasks(string root)
+    {
+        var tasks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var path = Path.Combine(root, "deno.json");
+        if (!File.Exists(path))
+            path = Path.Combine(root, "deno.jsonc");
+        if (!File.Exists(path))
+            return tasks;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(path), new JsonDocumentOptions
+            {
+                CommentHandling = JsonCommentHandling.Skip,
+                AllowTrailingCommas = true
+            });
+            if (doc.RootElement.ValueKind == JsonValueKind.Object &&
+                doc.RootElement.TryGetProperty("tasks", out var tasksElement) &&
+                tasksElement.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var property in tasksElement.EnumerateObject())
+                    tasks.Add(property.Name);
+            }
+        }
+        catch
+        {
+            // deno.json corrupto: no se detectan tareas.
+        }
+
+        return tasks;
     }
 
     private static HashSet<string> ReadPackageScripts(string packageJsonPath)

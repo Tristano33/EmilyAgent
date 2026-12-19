@@ -32,4 +32,8 @@ public interface IWorkspaceService
     ProjectStateCache LoadProjectState(string projectId);
     void SaveProjectState(ProjectStateCache state);
     ProjectStateCache UpdateProjectState(string projectId, Action<ProjectStateCache> mutate);
+
+    // Memoria compartida entre sesiones de un mismo proyecto.
+    IReadOnlyList<ProjectMemoryEntry> LoadProjectMemory(string projectId);
+    ProjectMemoryEntry? AppendProjectMemory(string projectId, string kind, string text, string? sessionId = null);
 }

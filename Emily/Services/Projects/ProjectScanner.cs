@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Emily.Models;
+using Emily.Services.Processes;
 
 namespace Emily.Services.Projects;
 
@@ -101,8 +101,9 @@ public static class ProjectScanner
             stack.Add($"Inertia {inertiaVersion}");
         if (!string.IsNullOrWhiteSpace(livewire))
             stack.Add($"Livewire {livewire}");
-        if (File.Exists(packagePath))
-            stack.Add("Node");
+        var jsToolchain = JavaScriptToolchainDetector.Detect(trimmedPath);
+        if (jsToolchain is not null)
+            stack.Add(jsToolchain.StackLabel);
         if (File.Exists(Path.Combine(trimmedPath, "vite.config.js")) || File.Exists(Path.Combine(trimmedPath, "vite.config.ts")))
             stack.Add("Vite");
         if (stack.Count == 0)
@@ -230,38 +231,43 @@ public static class ProjectScanner
         }
     }
 
-    private static readonly Lazy<string?> InstalledPhpVersion = new(DetectInstalledPhpVersion);
+    private static readonly object InstalledPhpVersionSync = new();
+    private static string? _installedPhpVersion;
 
-    private static string? ReadInstalledPhpVersion() => InstalledPhpVersion.Value;
+    private static string? ReadInstalledPhpVersion()
+    {
+        if (_installedPhpVersion is not null)
+            return _installedPhpVersion;
+
+        lock (InstalledPhpVersionSync)
+        {
+            if (_installedPhpVersion is not null)
+                return _installedPhpVersion;
+
+            var detected = DetectInstalledPhpVersion();
+            if (detected is not null)
+                _installedPhpVersion = detected;
+            return detected;
+        }
+    }
 
     private static string? DetectInstalledPhpVersion()
     {
+        if (!ProcessRunner.CommandExists("php"))
+            return null;
+
         try
         {
-            var psi = new ProcessStartInfo
-            {
-                FileName = "php",
-                Arguments = "-r \"echo PHP_VERSION;\"",
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
-            using var process = Process.Start(psi);
-            if (process is null)
+            var result = ProcessRunner.RunAsync(
+                "php",
+                ["-r", "echo PHP_VERSION;"],
+                Environment.CurrentDirectory,
+                TimeSpan.FromSeconds(3)).GetAwaiter().GetResult();
+
+            if (!result.Success)
                 return null;
 
-            var output = process.StandardOutput.ReadToEnd();
-            if (!process.WaitForExit(3000))
-            {
-                try { process.Kill(entireProcessTree: true); } catch { }
-                return null;
-            }
-
-            if (process.ExitCode != 0)
-                return null;
-
-            return NormalizeInstalledVersion(output);
+            return NormalizeInstalledVersion(result.StdOut);
         }
         catch
         {

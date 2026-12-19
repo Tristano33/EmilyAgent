@@ -74,6 +74,8 @@ public partial class MainWindow : Window
             return;
 
         dashboardViewModel.SecurityUpdated += (_, _) => _viewModel?.RefreshSecurityFromStorage();
+        dashboardViewModel.RunAiSecurityAnalysisAsync = _viewModel.RunSecurityAnalysisAsync;
+        dashboardViewModel.RunAiSecurityFixAsync = _viewModel.RunSecurityFixAsync;
 
         var window = new DashboardWindow
         {

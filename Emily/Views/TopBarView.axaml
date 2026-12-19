@@ -4,27 +4,27 @@
              x:Class="Emily.Views.TopBarView"
              x:DataType="vm:MainViewModel">
 
-    <Border Background="#12151D" BorderBrush="#232838" BorderThickness="0,0,0,1" Padding="14,0">
+    <Border Background="#0F131C" BorderBrush="#202838" BorderThickness="0,0,0,1" Padding="14,0">
         <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
             <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                 <Button Classes="panelToggle" Classes.active="{Binding IsSidebarVisible}"
                         Command="{Binding ToggleSidebarCommand}"
                         Content="☰" FontSize="14" Padding="8,5"
                         ToolTip.Tip="Mostrar u ocultar la barra lateral" />
-                <Border Width="28" Height="28" CornerRadius="8" Background="#E23B2E">
-                    <TextBlock Text="E" Foreground="White" FontWeight="Bold" FontSize="15"
+                <Border Width="28" Height="28" CornerRadius="8" Background="{StaticResource AccentGradient}">
+                    <TextBlock Text="{Binding AgentInitial}" Foreground="White" FontWeight="Bold" FontSize="15"
                                HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
-                <TextBlock Text="Emily" FontSize="16" FontWeight="Bold" Foreground="#F0F2F7" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding AgentName}" FontSize="16" FontWeight="Bold" Foreground="#F4F6FB" VerticalAlignment="Center" />
                 <Border x:Name="TaglineChip" Classes="chip" Padding="8,3" VerticalAlignment="Center">
-                    <TextBlock Text="Laravel · Inertia Vue · Livewire" FontSize="11" Foreground="#A9B2C5" />
+                    <TextBlock Text="Laravel · Inertia Vue · Livewire" FontSize="11" Foreground="#AEB9CE" />
                 </Border>
             </StackPanel>
 
             <Border Grid.Column="1" Classes="chip" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="12,5"
                     Margin="10,0">
                 <StackPanel Orientation="Horizontal" Spacing="7">
-                    <TextBlock x:Name="ProjectLabel" Text="PROYECTO" FontSize="10" FontWeight="SemiBold" Foreground="#7C8599" VerticalAlignment="Center" />
+                    <TextBlock x:Name="ProjectLabel" Text="PROYECTO" FontSize="10" FontWeight="SemiBold" Foreground="#808CA3" VerticalAlignment="Center" />
                     <TextBlock x:Name="ProjectPathText" Text="{Binding ActiveProjectPath}" Classes="mono" Foreground="#D5DAE5" VerticalAlignment="Center"
                                MaxWidth="230" TextTrimming="CharacterEllipsis"
                                ToolTip.Tip="{Binding ActiveProjectPath}" />
@@ -38,15 +38,18 @@
                         <TextBlock Text="{Binding McpStatusText}" FontSize="12" Foreground="#8FDCA0" VerticalAlignment="Center" />
                     </StackPanel>
                 </Border>
-                <Border Classes="chip">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock x:Name="ModelLabel" Text="Modelo" FontSize="11" Foreground="#7C8599" VerticalAlignment="Center" />
-                        <TextBlock x:Name="ModelNameText" Text="{Binding ModelName}" Classes="mono" Foreground="#E6E9F0"
-                                   VerticalAlignment="Center" MaxWidth="170" TextTrimming="CharacterEllipsis"
-                                   ToolTip.Tip="{Binding ModelName}" />
-                        <TextBlock Text="▾" FontSize="11" Foreground="#8B94A8" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Border>
+                <Button Command="{Binding OpenSettingsCommand}" Background="Transparent" BorderThickness="0"
+                        Padding="0" Cursor="Hand" ToolTip.Tip="Cambiar o gestionar modelos">
+                    <Border Classes="chip">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock x:Name="ModelLabel" Text="Modelo" FontSize="11" Foreground="#808CA3" VerticalAlignment="Center" />
+                            <TextBlock x:Name="ModelNameText" Text="{Binding ModelName}" Classes="mono" Foreground="#E6E9F0"
+                                       VerticalAlignment="Center" MaxWidth="170" TextTrimming="CharacterEllipsis"
+                                       ToolTip.Tip="{Binding ModelTooltip}" />
+                            <TextBlock Text="▾" FontSize="11" Foreground="#8E99AF" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                </Button>
                 <Button Classes="secondary" Content="Dashboard" FontSize="11" Padding="10,5"
                         Command="{Binding OpenDashboardCommand}"
                         IsEnabled="{Binding HasActiveProject}"
@@ -57,7 +60,7 @@
                         ToolTip.Tip="Mostrar u ocultar el panel de inspección" />
                 <Button Classes="ghost" Content="⚙" FontSize="15" Padding="9,6"
                         Command="{Binding ToggleSettingsCommand}"
-                        ToolTip.Tip="Ajustes del proveedor (URL base, modelo, API key)" />
+                        ToolTip.Tip="Ajustes del proveedor y del agente" />
             </StackPanel>
         </Grid>
     </Border>

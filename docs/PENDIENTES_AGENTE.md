@@ -1,85 +1,103 @@
 # Qué le falta al agente para programar, refactorizar y sanitizar en Laravel
 
-Estado revisado y actualizado tras implementar la primera tanda de mejoras.
+Estado revisado tras la segunda tanda de mejoras (verificaciones previas, línea base de Refactor, métricas, IDOR/Form Requests, secretos, re-escaneo dirigido, memoria por proyecto, presupuesto de tokens, `mover_archivo` ampliado, `composer require` con confirmación, tests del propio Emily y publicación self-contained documentada).
 
 ## 1. Ciclo editar → verificar → corregir
 
 ### Implementado
 
-- Las propuestas PHP se validan con `php -l` antes de crearse (`proponer_cambio`, `proponer_cambios`, `editar_archivo`); si hay error de sintaxis no se crea la propuesta y el agente recibe el error para corregirlo.
+- Las propuestas PHP pasan un preflight antes de crearse (`proponer_cambio`, `proponer_cambios`, `editar_archivo`, `mover_archivo`): `php -l` + PHPStan sobre una copia temporal en `<root>/.emily-tmp/preflight_<guid>/` (bloqueantes) y Pint `--test` (solo aviso). El temporal se borra siempre al terminar. Si `php -l` o PHPStan fallan, no se crea la propuesta y el agente recibe el error.
 - Las llamadas a herramientas y sus resultados se guardan en el journal del turno y se reconstruyen en el historial que se envía al agente; el chat también las muestra al recargar la sesión. Los checkpoints incluyen los nombres de las herramientas usadas.
-- Al aplicar o revertir cambios se ejecutan automáticamente las verificaciones detectadas y el escáner de seguridad, y se refrescan el panel de verificaciones y los hallazgos.
+- Al aplicar o revertir cambios se ejecutan automáticamente las verificaciones detectadas y el escáner de seguridad (dirigido a los archivos cambiados cuando ya hay un escaneo previo), y se refrescan el panel de verificaciones y los hallazgos.
 - El agente tiene un límite de 12 rondas de herramientas por turno.
-- Existe reversión por archivo y ahora también reversión en lote de todos los cambios aplicados ("Revertir aplicados" en el panel de Cambios), con confirmación.
+- Existe reversión por archivo y reversión en lote de todos los cambios aplicados («Revertir aplicados» en el panel de Cambios), con confirmación.
+- Línea base de Refactor: se captura una única línea base por proyecto al entrar en modo Refactor (`ProjectStateCache.RefactorBaseline`) y, tras cada cambio aplicado o revertido, se compara con las verificaciones actuales; las regresiones se muestran como aviso de error en el panel de Cambios. `ejecutar_verificacion` muestra la línea base y su comparación.
+- Presupuesto de tokens por sesión (`AppSettings.TokenBudgetPerSession`, por defecto 200 000, configurable en Ajustes). El uso se acumula por sesión en `ProjectStateCache.SessionTokensUsed` (tokens reales del proveedor o estimación por caracteres). La barra de estado muestra el consumo; se avisa al 80 % y al agotarse el presupuesto.
 
 ### Pendiente
 
-- Línea base de tests antes de un refactor: hoy solo se pide en el prompt del modo Refactor; no hay comparación automática antes/después ni bloqueo si empeoran los tests.
-- No aplica `Pint`/`PHPStan`/tests automáticamente sobre la propuesta antes de crear el diff (solo `php -l`); la verificación completa ocurre al aplicar o cuando el agente llama a `ejecutar_verificacion`.
-- No hay presupuesto de tokens por sesión ni aviso al agotarlo.
+- Bloqueo duro al superar el presupuesto (hoy solo avisa; se puede seguir enviando).
+- Ejecutar la suite de tests completa en el preflight (hoy solo `php -l` + PHPStan + Pint `--test`).
 
 ## 2. Herramientas de edición
 
 ### Implementado
 
 - `editar_archivo(ruta, buscar, reemplazar, nota)`: edición puntual por reemplazo exacto de una única coincidencia.
-- `borrar_archivo(ruta, nota)` y `mover_archivo(origen, destino, nota)`: propuestas de borrado y de movimiento/renombrado agrupadas, con backup y reversión. Las propuestas de borrado se muestran como «eliminado» y el diff muestra la eliminación completa.
-- `leer_archivo(ruta, desde, hasta)`: devuelve líneas numeradas y acepta rango de líneas.
-- `buscar_patron(patron, extension, contexto)`: incluye líneas de contexto alrededor de cada coincidencia (0–5).
-- `ejecutar_comando` permite `composer audit` y `php -l <archivo.php>`.
-- `mapa_proyecto`: mapa real del proyecto (rutas, controladores, modelos, Form Requests, Policies, migraciones, vistas Blade, páginas/componentes Vue, Livewire, tests, dependencias de `composer.json` y convenciones detectadas).
+- `borrar_archivo(ruta, nota)` y `mover_archivo(origen, destino, nota)`: propuestas agrupadas con backup y reversión.
+  - `mover_archivo` admite archivos y carpetas (hasta 200 entradas) y destino carpeta (o terminado en `/`).
+  - Recalcula namespaces PHP bajo `App\` y actualiza FQN/`use` en PHP de `app`, `routes`, `config`, `database` y `tests` (máx. 40 archivos, 512 KB) e imports relativos/`@/` en JS/Vue/TS. Todo en un único `ProposeBatch`.
+- `leer_archivo(ruta, desde, hasta)` y `buscar_patron(patron, extension, contexto)`.
+- `mapa_proyecto` con estructura, dependencias y convenciones detectadas; ahora `metricas_proyecto` calcula tamaño, complejidad aproximada, acoplamiento y duplicación de funciones.
+- `ejecutar_comando` permite además `composer require` (con `confirmado=true` obligatorio; sin él pide confirmación explícita), `composer audit` y `php -l <archivo.php>`. Al ejecutar `composer require` se muestra el diff LCS de `composer.json` y un resumen de cambios de `composer.lock`.
 
 ### Pendiente
 
-- `composer require` sigue bloqueado (se usa para no modificar dependencias sin control).
-- `mover_archivo` no mueve carpetas completas ni actualiza automáticamente los `use`/imports de PHP o JS.
-- El mapa no analiza relaciones ni contenido de rutas/controladores, solo la estructura y dependencias.
+- El mapa no analiza relaciones ni contenido de rutas/controladores, solo estructura y dependencias.
 
 ## 3. Sanitización
 
 ### Implementado
 
-- Reglas nuevas en `SecurityScanner`: `env()` fuera de `config/`, secretos/claves hardcodeadas, CSRF desactivado con comodín, asignación masiva con `request()->all()`, subida de archivos con nombre original, superglobales directas, SQL raw con concatenación. Se mantienen las reglas anteriores y se ignoran comentarios.
-- Cada hallazgo guarda fragmento de código (`Snippet`) y corrección recomendada (`Remediation`); la pestaña Seguridad y la herramienta `analizar_seguridad` los muestran.
-- `VerificationService` detecta y ejecuta `composer audit` además de Pint, PHPStan, artisan test, scripts npm y npm audit.
+- Reglas OWASP ampliadas: `env()` fuera de `config/`, secretos/claves hardcodeadas, CSRF con comodín, asignación masiva, subida con nombre original, superglobales, SQL raw, entre otras; se ignoran comentarios. Cada hallazgo guarda fragmento y remediación.
+- Detección heurística de autorización/IDOR en acciones `store`/`update`/`destroy` de controladores (route model binding o parámetros sin `authorize`) y de Form Requests sin `authorize()`, más aviso de validación inline sin Form Request.
+- Secretos en `.env`/configuración, `.env` versionado en Git y búsqueda de secretos en el historial de Git (últimos 30 commits), con valores enmascarados.
+- Re-escaneo dirigido: `ScanFiles` re-analiza solo los archivos tocados y conserva los hallazgos del resto; si no había escaneo previo, escanea el proyecto completo.
 - Tras aplicar o revertir cambios se re-escanea la seguridad automáticamente.
 
 ### Pendiente
 
-- Detección heurística de autorización/IDOR (falta de `authorize`/Policy en controladores) y de la ausencia de Form Requests.
-- Escaneo de secretos en archivos de configuración/entorno y en historial de Git.
-- Re-escaneo dirigido solo a los archivos tocados (hoy se re-escanea el proyecto completo, con caché de estado).
+- Las heurísticas de autorización son aproximadas (no resuelven Policies/Gates reales ni middleware a nivel de ruta).
 
 ## 4. Refactor
 
 ### Implementado
 
-- El prompt del modo Refactor pide línea base con `ejecutar_verificacion` antes de tocar, mapa del proyecto, uso de `editar_archivo`/`mover_archivo`/`borrar_archivo` y comparación al terminar.
-- Ya existen herramientas de renombrar, mover y borrar archivos.
+- El prompt del modo Refactor usa `metricas_proyecto`, la línea base automática y la comparación al terminar.
+- Herramientas de renombrar, mover (archivos y carpetas con actualización de namespaces/imports) y borrar archivos.
+- Métricas estáticas: archivos/líneas, mayores archivos, métodos largos, alta complejidad, acoplamiento (`use`) y duplicación por cuerpo de función idéntico.
 
 ### Pendiente
 
-- Análisis de duplicación, tamaño, complejidad y acoplamiento.
-- Comparación automática de la línea base de verificaciones (antes/después).
+- Las métricas son estimaciones estáticas por expresiones regulares, no un AST completo.
 
 ## 5. Contexto del proyecto
 
 ### Implementado
 
-- El prompt inyecta el mapa del proyecto y las convenciones detectadas, además de las dependencias declaradas en `composer.json`, la versión de Laravel del stack y la rama.
-- La herramienta `mapa_proyecto` expone el mismo mapa al agente.
+- El prompt inyecta mapa, convenciones, dependencias, versión de Laravel y rama.
+- Memoria por proyecto (`ProjectStateCache.ProjectMemory`): se añade al publicar un informe de seguridad y al compactar sesiones; las últimas 20 entradas se inyectan en el prompt (sección Memoria del proyecto) y el agente dispone de ella en sesiones nuevas del mismo proyecto.
 
 ### Pendiente
 
-- Memoria por proyecto: los checkpoints siguen siendo por sesión; una sesión nueva no recuerda hallazgos ni decisiones de sesiones anteriores del mismo proyecto.
-- Convenciones específicas por versión de Laravel (por ejemplo, estructura de bootstrap o de rutas según versión): se apoya en el mapa real y en la versión detectada, pero no hay reglas por versión.
+- Convenciones específicas por versión de Laravel (estructura de bootstrap o de rutas según versión): se apoya en el mapa real y la versión detectada, sin reglas por versión.
+
+## 6. Calidad y distribución de Emily
+
+### Implementado
+
+- Proyecto de tests `Emily.Tests` (xUnit, `net10.0`) con pruebas de:
+  - `JsonChangeProposalService` (aplicar/revertir y borrar archivo nuevo al revertir).
+  - `JsonProjectStateStore` (persistencia de línea base, memoria y tokens por sesión).
+  - `SessionCompactor` (umbral y checkpoint).
+  - `SecurityScanner` (IDOR ausente/presente, secretos `.env`, re-escaneo dirigido).
+  - `ProjectMetrics`.
+- Tests en ejecución: 9/9 correctos.
+- Publicación self-contained documentada (no ejecutada todavía):
+
+```bash
+dotnet publish Emily/Emily.csproj -c Release -r win-x64 --self-contained true
+```
+
+### Pendiente
+
+- Instalador (MSIX/Inno Setup) y firma del ejecutable.
+- Ejecutar y verificar la publicación self-contained en una máquina sin SDK de .NET.
 
 ## Orden recomendado (siguiente tanda)
 
 | Prioridad | Cambio | Impacto |
 | --- | --- | --- |
-| 1 | Línea base automática de tests y comparación antes/después en Refactor | Evita regresiones al refactorizar |
-| 2 | Heurísticas de autorización/IDOR y Form Requests en el escáner | Mejora la sanitización |
-| 3 | Memoria por proyecto (decisiones y hallazgos compartidos entre sesiones) | Continuidad en proyectos largos |
-| 4 | Métricas de complejidad/duplicación para Refactor | Mejores decisiones de refactor |
-| 5 | Presupuesto de tokens y aviso de límite | Control de coste |
+| 1 | Bloqueo duro al agotar el presupuesto de tokens | Control de coste real |
+| 2 | Reglas por versión de Laravel y análisis de relaciones del mapa | Mejor contexto y propuestas |
+| 3 | Publicación self-contained verificada e instalador | Distribución sin SDK |

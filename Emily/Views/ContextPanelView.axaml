@@ -5,7 +5,7 @@
              x:Class="Emily.Views.ContextPanelView"
              x:DataType="vm:MainViewModel">
 
-    <Border Background="#12151D" BorderBrush="#232838" BorderThickness="1,0,0,0">
+    <Border Background="#0F131C" BorderBrush="#202838" BorderThickness="1,0,0,0">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="14,16" Spacing="14">
 
@@ -45,23 +45,23 @@
                             <TextBlock Text="{Binding ActiveProject.Path}" Classes="mono" Foreground="#D5DAE5" FontSize="11" TextWrapping="Wrap" />
                             <StackPanel Spacing="6">
                                 <Grid ColumnDefinitions="*,Auto">
-                                    <TextBlock Text="Laravel" FontSize="12" Foreground="#8B94A8" />
+                                    <TextBlock Text="Laravel" FontSize="12" Foreground="#8E99AF" />
                                     <TextBlock Grid.Column="1" Text="{Binding ActiveProject.Info.Laravel}" Classes="mono" Foreground="#D5DAE5" />
                                 </Grid>
                                 <Grid ColumnDefinitions="*,Auto">
-                                    <TextBlock Text="PHP" FontSize="12" Foreground="#8B94A8" />
+                                    <TextBlock Text="PHP" FontSize="12" Foreground="#8E99AF" />
                                     <TextBlock Grid.Column="1" Text="{Binding ActiveProject.Info.Php}" Classes="mono" Foreground="#D5DAE5" />
                                 </Grid>
                                 <Grid ColumnDefinitions="*,Auto">
-                                    <TextBlock Text="Inertia + Vue" FontSize="12" Foreground="#8B94A8" />
+                                    <TextBlock Text="Inertia + Vue" FontSize="12" Foreground="#8E99AF" />
                                     <TextBlock Grid.Column="1" Text="{Binding ActiveProject.Info.InertiaVue}" Classes="mono" Foreground="#D5DAE5" />
                                 </Grid>
                                 <Grid ColumnDefinitions="*,Auto">
-                                    <TextBlock Text="Livewire" FontSize="12" Foreground="#8B94A8" />
+                                    <TextBlock Text="Livewire" FontSize="12" Foreground="#8E99AF" />
                                     <TextBlock Grid.Column="1" Text="{Binding ActiveProject.Info.Livewire}" Classes="mono" Foreground="#D5DAE5" />
                                 </Grid>
                                 <Grid ColumnDefinitions="*,Auto">
-                                    <TextBlock Text="Rama" FontSize="12" Foreground="#8B94A8" />
+                                    <TextBlock Text="Rama" FontSize="12" Foreground="#8E99AF" />
                                     <TextBlock Grid.Column="1" Text="{Binding ActiveProject.Info.Branch}" Classes="mono" Foreground="#D5DAE5" />
                                 </Grid>
                             </StackPanel>
@@ -72,7 +72,7 @@
                         <StackPanel Spacing="6">
                             <TextBlock Classes="caption" Text="PROYECTO" FontSize="10" />
                             <TextBlock Text="Sin proyecto abierto. Usa «＋ Abrir proyecto» en la barra lateral."
-                                       FontSize="12" Foreground="#8B94A8" TextWrapping="Wrap" />
+                                       FontSize="12" Foreground="#8E99AF" TextWrapping="Wrap" />
                         </StackPanel>
                     </Border>
 
@@ -83,9 +83,9 @@
                                 <TextBlock Grid.Column="1" Text="{Binding McpToolsCountLabel}" FontSize="10" Foreground="#3FB950" />
                             </Grid>
 
-                            <TextBlock Classes="caption" Text="SERVIDORES MCP" FontSize="9" Foreground="#7C8599" />
+                            <TextBlock Classes="caption" Text="SERVIDORES MCP" FontSize="9" Foreground="#808CA3" />
                             <TextBlock IsVisible="{Binding !HasMcpServers}" Text="Sin servidores MCP configurados. Añádelos en Ajustes (⚙)."
-                                       FontSize="10" Foreground="#6B7385" TextWrapping="Wrap" />
+                                       FontSize="10" Foreground="#6C778D" TextWrapping="Wrap" />
                             <ItemsControl ItemsSource="{Binding McpServers}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:McpServerViewModel">
@@ -111,7 +111,7 @@
                                             <Ellipse Width="7" Height="7" Fill="{Binding DotBrush}" VerticalAlignment="Center" />
                                             <StackPanel Grid.Column="1" Margin="9,0,0,0" Spacing="1">
                                                 <TextBlock Text="{Binding Name}" Classes="mono" Foreground="#E6E9F0" FontSize="12" />
-                                                <TextBlock Text="{Binding Description}" FontSize="10" Foreground="#7C8599" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding Description}" FontSize="10" Foreground="#808CA3" TextWrapping="Wrap" />
                                                 <TextBlock Text="{Binding SourceLabel}" FontSize="9" Foreground="#5F687B" />
                                             </StackPanel>
                                             <TextBlock Grid.Column="2" Text="{Binding StatusGlyph}" Foreground="{Binding StatusBrush}" FontSize="12" VerticalAlignment="Center" />
@@ -130,7 +130,7 @@
                             <TextBlock Classes="caption" Text="VERIFICACIONES" FontSize="10" />
 
                             <TextBlock IsVisible="{Binding !HasVerifications}" Text="Sin verificaciones detectadas."
-                                       FontSize="11" Foreground="#7C8599" TextWrapping="Wrap" />
+                                       FontSize="11" Foreground="#808CA3" TextWrapping="Wrap" />
 
                             <ItemsControl ItemsSource="{Binding Verifications}">
                                 <ItemsControl.ItemTemplate>
@@ -154,7 +154,7 @@
                         <StackPanel Spacing="7">
                             <TextBlock Classes="caption" Text="ARCHIVOS EN CONTEXTO" FontSize="10" />
                             <TextBlock IsVisible="{Binding !HasContextFiles}" Text="Sin archivos en contexto."
-                                       FontSize="11" Foreground="#7C8599" TextWrapping="Wrap" />
+                                       FontSize="11" Foreground="#808CA3" TextWrapping="Wrap" />
                             <ItemsControl ItemsSource="{Binding ContextFiles}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="models:ContextFile">
@@ -172,7 +172,7 @@
                     <StackPanel Spacing="8">
                         <Grid ColumnDefinitions="*,Auto" Margin="2,0,0,0">
                             <TextBlock Classes="caption" Text="CAMBIOS PROPUESTOS" FontSize="10" />
-                            <TextBlock Grid.Column="1" Text="{Binding ChangedFilesSummary}" FontSize="10" Foreground="#8B94A8" />
+                            <TextBlock Grid.Column="1" Text="{Binding ChangedFilesSummary}" FontSize="10" Foreground="#8E99AF" />
                         </Grid>
 
                         <Border Classes="card" Padding="4">
@@ -203,21 +203,21 @@
                         <StackPanel Spacing="9">
                             <TextBlock IsVisible="{Binding !HasVisibleChangeProposals}"
                                        Text="{Binding ChangeFilterEmptyText}"
-                                       FontSize="12" Foreground="#8B94A8" TextWrapping="Wrap" />
+                                       FontSize="12" Foreground="#8E99AF" TextWrapping="Wrap" />
 
                             <ItemsControl ItemsSource="{Binding ChangeProposals}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:ChangeProposalViewModel">
-                                        <Border Background="#0E1118" BorderBrush="#222838" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
+                                        <Border Background="#0C111B" BorderBrush="#222838" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
                                             <StackPanel Spacing="5">
                                                 <Grid ColumnDefinitions="*,Auto">
                                                     <TextBlock Text="{Binding FilePath}" Classes="mono" Foreground="#8FBFFF" FontSize="11" TextWrapping="Wrap" Margin="0,0,8,0" />
-                                                    <Border Grid.Column="1" Background="#1B2233" CornerRadius="4" Padding="6,1" VerticalAlignment="Top">
+                                                    <Border Grid.Column="1" Background="#222B40" CornerRadius="4" Padding="6,1" VerticalAlignment="Top">
                                                         <TextBlock Text="{Binding StatusLabel}" FontSize="10" Foreground="{Binding StatusBrush}" FontWeight="SemiBold" />
                                                     </Border>
                                                 </Grid>
                                                 <WrapPanel Orientation="Horizontal">
-                                                    <TextBlock Text="{Binding KindLabel}" FontSize="10" Foreground="#8B94A8" Margin="0,0,8,0" />
+                                                    <TextBlock Text="{Binding KindLabel}" FontSize="10" Foreground="#8E99AF" Margin="0,0,8,0" />
                                                     <TextBlock Text="{Binding AddedLabel}" Classes="mono" Foreground="#3FB950" FontSize="11" Margin="0,0,8,0" />
                                                     <TextBlock Text="{Binding RemovedLabel}" Classes="mono" Foreground="#F85149" FontSize="11" />
                                                 </WrapPanel>
@@ -278,7 +278,7 @@
 
                             <TextBlock IsVisible="{Binding !HasSecurityFindings}"
                                        Text="{Binding SecurityEmptyText}"
-                                       FontSize="12" Foreground="#8B94A8" TextWrapping="Wrap" />
+                                       FontSize="12" Foreground="#8E99AF" TextWrapping="Wrap" />
 
                             <ItemsControl ItemsSource="{Binding SecurityFindings}">
                                 <ItemsControl.ItemTemplate>
@@ -292,14 +292,24 @@
                                                         <TextBlock Classes="badge" Text="{Binding Severity}" />
                                                     </Border>
                                                     <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="12" FontWeight="SemiBold"
-                                                               Foreground="#F0F2F7" TextWrapping="Wrap" />
+                                                               Foreground="#F4F6FB" TextWrapping="Wrap" />
                                                 </Grid>
                                                 <TextBlock Text="{Binding Location}" Classes="mono" Foreground="#A9A2B5" FontSize="11" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding Source}" IsVisible="{Binding HasSource}"
+                                                           FontSize="9" Foreground="#8FBFFF" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                                <Border IsVisible="{Binding IsReportFinding}"
+                                                        Background="{Binding ImportanceBackground}" CornerRadius="4"
+                                                        Padding="6,1" HorizontalAlignment="Left" Margin="0,3,0,0">
+                                                    <TextBlock Text="{Binding ImportanceLabel}" FontSize="9"
+                                                               Foreground="{Binding ImportanceForeground}" />
+                                                </Border>
+                                                <TextBlock Text="{Binding Description}" IsVisible="{Binding HasDescription}"
+                                                           FontSize="11" Foreground="#C9D1E0" TextWrapping="Wrap" Margin="0,3,0,0" />
                                                 <TextBlock Text="{Binding Snippet}" IsVisible="{Binding HasSnippet}"
                                                            Classes="mono" Foreground="#C9D1E0" FontSize="10" TextWrapping="Wrap"
                                                            Margin="0,4,0,0" />
                                                 <TextBlock Text="{Binding Remediation}" IsVisible="{Binding HasRemediation}"
-                                                           FontSize="10" Foreground="#8B94A8" TextWrapping="Wrap" Margin="0,3,0,0" />
+                                                           FontSize="10" Foreground="#8E99AF" TextWrapping="Wrap" Margin="0,3,0,0" />
                                             </StackPanel>
                                         </Border>
                                     </DataTemplate>

@@ -22,26 +22,31 @@ public partial class ChatMessageViewModel : ViewModelBase
     [ObservableProperty]
     private bool _isError;
 
+    private readonly string _agentName;
+
     public bool IsUser => Role == ChatMessageRole.User;
     public bool IsAssistant => !IsUser;
     public bool HasToolCalls => ToolCalls.Count > 0;
-    public string Author => IsUser ? "Tú" : "Emily";
+    public string AgentName => _agentName;
+    public string AgentInitial => _agentName[..1].ToUpperInvariant();
+    public string Author => IsUser ? "Tú" : AgentName;
     public string TimeLabel => FormatTime(CreatedAt);
     public string AuthorTimeLabel => $"{Author} · {TimeLabel}";
     public string AssistantBadgeLabel => IsStreaming
         ? (ToolCalls.Any(t => t.IsRunning) ? "Usando herramientas…" : "Escribiendo…")
         : IsError ? "Error" : "Respuesta";
 
-    public ChatMessageViewModel(ChatMessageRole role, string text, DateTimeOffset createdAt)
+    public ChatMessageViewModel(ChatMessageRole role, string text, DateTimeOffset createdAt, string? agentName = null)
     {
         Role = role;
         _text = text;
         CreatedAt = createdAt;
+        _agentName = string.IsNullOrWhiteSpace(agentName) ? AppSettings.DefaultAgentName : agentName.Trim();
     }
 
-    public static ChatMessageViewModel FromModel(ChatMessage message)
+    public static ChatMessageViewModel FromModel(ChatMessage message, string? agentName = null)
     {
-        var viewModel = new ChatMessageViewModel(message.Role, message.Text, message.CreatedAt);
+        var viewModel = new ChatMessageViewModel(message.Role, message.Text, message.CreatedAt, agentName);
         foreach (var call in message.ToolCalls)
         {
             var toolCall = viewModel.AddToolCall(call.CallId, call.Name, call.Arguments);

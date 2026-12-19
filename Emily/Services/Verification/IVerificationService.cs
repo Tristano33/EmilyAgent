@@ -15,4 +15,19 @@ public interface IVerificationService
         Project project,
         string? filter = null,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Ejecuta todas las verificaciones y las guarda como línea base de Refactor.</summary>
+    Task<RefactorBaseline> CaptureBaselineAsync(
+        Project project,
+        string? sessionId = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Devuelve la línea base guardada del proyecto, o null si no existe.</summary>
+    RefactorBaseline? GetBaseline(Project project);
+
+    /// <summary>Compara los últimos resultados guardados con la línea base. Null si no hay línea base.</summary>
+    BaselineComparison? CompareWithBaseline(Project project);
+
+    /// <summary>Elimina la línea base guardada del proyecto.</summary>
+    void ClearBaseline(Project project);
 }

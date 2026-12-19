@@ -40,12 +40,22 @@ public sealed class ProjectToolFactory : IProjectToolService
 
     private static readonly HashSet<string> AllowedComposerSubcommands = new(StringComparer.OrdinalIgnoreCase)
     {
-        "install", "update", "dump-autoload", "show", "validate", "test", "run-script", "scripts", "outdated", "audit"
+        "install", "update", "require", "dump-autoload", "show", "validate", "test", "run-script", "scripts", "outdated", "audit"
     };
 
     private static readonly HashSet<string> AllowedNpmSubcommands = new(StringComparer.OrdinalIgnoreCase)
     {
         "run", "test", "audit", "ls", "outdated", "install", "ci", "--version"
+    };
+
+    private static readonly HashSet<string> AllowedBunSubcommands = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "run", "test", "audit", "install", "ci", "outdated", "--version"
+    };
+
+    private static readonly HashSet<string> AllowedDenoSubcommands = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "task", "test", "lint", "check", "info", "--version"
     };
 
     private static readonly HashSet<string> AllowedGitSubcommands = new(StringComparer.OrdinalIgnoreCase)
@@ -87,10 +97,12 @@ public sealed class ProjectToolFactory : IProjectToolService
         new McpToolInfo("proponer_cambios", "propone varios archivos agrupados como un conjunto de cambios", true, "local"),
         new McpToolInfo("editar_archivo", "propone un cambio puntual reemplazando un fragmento exacto", true, "local"),
         new McpToolInfo("borrar_archivo", "propone eliminar un archivo pendiente de aprobación", true, "local"),
-        new McpToolInfo("mover_archivo", "propone mover o renombrar un archivo (crea destino y borra origen)", true, "local"),
-        new McpToolInfo("ejecutar_comando", "ejecuta comandos permitidos (Laravel, npm, Pint, PHPStan, git)", true, "local"),
+        new McpToolInfo("mover_archivo", "propone mover o renombrar un archivo o carpeta y actualiza namespaces e imports", true, "local"),
+        new McpToolInfo("metricas_proyecto", "métricas estáticas del proyecto (tamaño, complejidad, duplicación, acoplamiento)", true, "local"),
+        new McpToolInfo("ejecutar_comando", "ejecuta comandos permitidos (Laravel, npm, bun, deno, Pint, PHPStan, git)", true, "local"),
         new McpToolInfo("ejecutar_verificacion", "ejecuta las verificaciones detectadas", true, "local"),
-        new McpToolInfo("analizar_seguridad", "analiza riesgos OWASP del proyecto", true, "local")
+        new McpToolInfo("analizar_seguridad", "analiza riesgos OWASP del proyecto", true, "local"),
+        new McpToolInfo("publicar_dashboard_seguridad", "publica el informe de seguridad de la IA en el dashboard", true, "local")
     ];
 
     public IReadOnlyList<AITool> CreateTools(Project project, string? sessionId = null)
@@ -140,12 +152,16 @@ public sealed class ProjectToolFactory : IProjectToolService
                 (string origen, string destino, string nota = "") =>
                     MoveFile(project, root, origen, destino, nota, sessionId),
                 "mover_archivo",
-                "Propone mover o renombrar un archivo: crea la copia en 'destino' y elimina 'origen' como propuestas agrupadas. Ambas rutas son relativas a la raíz."),
+                "Propone mover o renombrar un archivo o una carpeta completa: crea la copia en 'destino', elimina 'origen' y propone actualizar namespaces PHP e imports en los archivos que lo referencian. Ambas rutas son relativas a la raíz."),
             AIFunctionFactory.Create(
-                (string comando, CancellationToken cancellationToken = default) =>
-                    RunCommandAsync(root, comando, cancellationToken),
+                () => ProjectMetrics.Build(root),
+                "metricas_proyecto",
+                "Calcula métricas estáticas del proyecto: tamaño, número de funciones/métodos, complejidad ciclomática estimada, métodos largos, duplicación de cuerpos, acoplamiento por imports y mayores archivos JS/Vue. Úsala antes de refactorizar."),
+            AIFunctionFactory.Create(
+                (string comando, bool confirmado = false, CancellationToken cancellationToken = default) =>
+                    RunCommandAsync(root, comando, confirmado, cancellationToken),
                 "ejecutar_comando",
-                "Ejecuta un comando permitido del proyecto (php artisan, composer, npm run, pint, phpstan, git de solo lectura, rg)."),
+                "Ejecuta un comando permitido del proyecto (php artisan, composer, npm run, bun run, deno task, pint, phpstan, git de solo lectura, rg). `composer require` exige confirmación explícita del usuario y el parámetro confirmado=true; devuelve el diff de composer.json y composer.lock."),
             AIFunctionFactory.Create(
                 async (string nombre = "", CancellationToken cancellationToken = default) =>
                     await RunVerificationAsync(project, nombre, cancellationToken),
@@ -155,7 +171,12 @@ public sealed class ProjectToolFactory : IProjectToolService
                 (CancellationToken cancellationToken = default) =>
                     AnalyzeSecurity(project, cancellationToken),
                 "analizar_seguridad",
-                "Analiza el proyecto en busca de riesgos OWASP (SQL raw, XSS, mass assignment, eval, unserialize, etc.).")
+                "Analiza el proyecto en busca de riesgos OWASP (SQL raw, XSS, mass assignment, eval, unserialize, etc.)."),
+            AIFunctionFactory.Create(
+                (string titulo, string resumen, string vulnerabilidades) =>
+                    PublishSecurityDashboard(project, titulo, resumen, vulnerabilidades),
+                "publicar_dashboard_seguridad",
+                "Publica el dashboard de seguridad del proyecto con las vulnerabilidades encontradas; se guarda y se muestra en Dashboard del proyecto → pestaña «Informe IA». 'titulo' es el título del informe, 'resumen' el diagnóstico general y 'vulnerabilidades' un array JSON de objetos con 'severidad' (ALTA, MEDIA o BAJA), 'titulo', 'ubicacion', 'descripcion', 'evidencia' y 'correccion'. Ejemplo: [{\"severidad\":\"ALTA\",\"titulo\":\"SQL raw con interpolación\",\"ubicacion\":\"app/Http/Controllers/OrderController.php:42\",\"descripcion\":\"...\",\"evidencia\":\"...\",\"correccion\":\"...\"}].")
         ];
 
         return tools;
@@ -432,12 +453,13 @@ public sealed class ProjectToolFactory : IProjectToolService
         try
         {
             var content = contenido ?? "";
-            var lintError = ValidatePhpSyntax(root, ruta, content);
-            if (lintError is not null)
-                return lintError;
+            var preflight = PreflightPhp(root, ruta, content);
+            if (preflight.BlockingError is not null)
+                return preflight.BlockingError;
 
             var proposal = _changes.Propose(project.Id, root, ruta, content, nota, sessionId);
-            return $"Cambio propuesto {proposal.Id} para {proposal.FilePath} (+{proposal.AddedLines} −{proposal.RemovedLines}). " +
+            var warning = preflight.Warning is null ? "" : $" Aviso de estilo: {preflight.Warning}";
+            return $"Cambio propuesto {proposal.Id} para {proposal.FilePath} (+{proposal.AddedLines} −{proposal.RemovedLines}).{warning} " +
                    "Estado: pendiente de aprobación del usuario. El archivo todavía no se ha modificado.";
         }
         catch (Exception ex)
@@ -472,12 +494,13 @@ public sealed class ProjectToolFactory : IProjectToolService
             if (string.Equals(updated, original, StringComparison.Ordinal))
                 return "Error: el reemplazo deja el archivo igual.";
 
-            var lintError = ValidatePhpSyntax(root, ruta, updated);
-            if (lintError is not null)
-                return lintError;
+            var preflight = PreflightPhp(root, ruta, updated);
+            if (preflight.BlockingError is not null)
+                return preflight.BlockingError;
 
             var proposal = _changes.Propose(project.Id, root, ruta, updated, nota, sessionId);
-            return $"Cambio propuesto {proposal.Id} para {proposal.FilePath} (+{proposal.AddedLines} −{proposal.RemovedLines}). " +
+            var warning = preflight.Warning is null ? "" : $" Aviso de estilo: {preflight.Warning}";
+            return $"Cambio propuesto {proposal.Id} para {proposal.FilePath} (+{proposal.AddedLines} −{proposal.RemovedLines}).{warning} " +
                    "Estado: pendiente de aprobación del usuario. El archivo todavía no se ha modificado.";
         }
         catch (Exception ex)
@@ -509,46 +532,60 @@ public sealed class ProjectToolFactory : IProjectToolService
         }
     }
 
+    private const int MaxMovedFiles = 200;
+    private const int MaxReferenceUpdates = 40;
+    private const int MaxReferenceFileBytes = 512_000;
+
+    private static readonly HashSet<string> JsLikeExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".js", ".ts", ".jsx", ".tsx", ".vue"
+    };
+
+    private sealed record PreflightResult(string? BlockingError, string? Warning);
+
     private string MoveFile(Project project, string root, string origen, string destino, string nota, string? sessionId)
     {
         try
         {
-            if (!Platform.PathResolver.TryResolveUnderRoot(root, origen, out var originFull) || !File.Exists(originFull))
-                return $"Error: el archivo origen no existe o la ruta no es válida: {origen}";
+            if (!Platform.PathResolver.TryResolveUnderRoot(root, origen, out var originFull))
+                return $"Error: ruta de origen no válida dentro del proyecto: {origen}";
+            if (!File.Exists(originFull) && !Directory.Exists(originFull))
+                return $"Error: el archivo o carpeta origen no existe: {origen}";
 
             if (!Platform.PathResolver.TryResolveUnderRoot(root, destino, out var destFull))
                 return $"Error: ruta de destino no válida dentro del proyecto: {destino}";
 
-            if (Directory.Exists(destFull))
-                return $"Error: el destino es una carpeta: {destino}";
+            var isDirectory = Directory.Exists(originFull);
+            if (string.Equals(Path.GetFullPath(originFull).TrimEnd(Path.DirectorySeparatorChar),
+                    Path.GetFullPath(destFull).TrimEnd(Path.DirectorySeparatorChar), StringComparison.Ordinal))
+            {
+                return "Error: origen y destino son la misma ruta.";
+            }
+
+            if (!isDirectory)
+            {
+                // Mover a una carpeta existente o a una ruta terminada en '/' conserva el nombre del archivo.
+                if (Directory.Exists(destFull) || destino.EndsWith('/') || destino.EndsWith('\\'))
+                    destFull = Path.Combine(destFull, Path.GetFileName(originFull));
+
+                if (Directory.Exists(destFull))
+                    return $"Error: el destino es una carpeta: {destino}";
+                if (File.Exists(destFull))
+                    return $"Error: el destino ya existe: {destino}";
+
+                return MoveSingleFile(project, root, originFull, destFull, nota, sessionId);
+            }
 
             if (File.Exists(destFull))
-                return $"Error: el destino ya existe: {destino}";
+                return $"Error: el destino ya existe como archivo: {destino}";
+            if (Directory.Exists(destFull))
+                return $"Error: la carpeta de destino ya existe: {destino}";
 
-            if (string.Equals(originFull, destFull, StringComparison.Ordinal))
-                return "Error: origen y destino son el mismo archivo.";
+            var originNorm = Path.GetFullPath(originFull).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (Path.GetFullPath(destFull).StartsWith(originNorm, StringComparison.OrdinalIgnoreCase))
+                return "Error: no se puede mover una carpeta dentro de sí misma.";
 
-            var content = File.ReadAllText(originFull);
-            var originRelative = Platform.PathResolver.ToRelative(root, originFull);
-            var destRelative = Platform.PathResolver.ToRelative(root, destFull);
-            var note = string.IsNullOrWhiteSpace(nota) ? $"Movido desde {originRelative}" : nota;
-
-            var created = _changes.ProposeBatch(
-                project.Id,
-                root,
-                [
-                    new ChangeProposalDraft(destRelative, content, note),
-                    new ChangeProposalDraft(originRelative, "", "Eliminado al mover a " + destRelative, IsDeletion: true)
-                ],
-                $"Mover {originRelative} → {destRelative}",
-                sessionId);
-
-            var sb = new StringBuilder();
-            sb.AppendLine($"Conjunto de cambios {created[0].GroupId} propuesto: mover {originRelative} → {destRelative}.");
-            foreach (var proposal in created)
-                sb.AppendLine($"- {proposal.Id} {proposal.FilePath} (+{proposal.AddedLines} −{proposal.RemovedLines})");
-            sb.Append("Estado: pendiente de aprobación del usuario. Ningún archivo se ha movido todavía.");
-            return sb.ToString();
+            return MoveDirectory(project, root, originFull, destFull, nota, sessionId);
         }
         catch (Exception ex)
         {
@@ -556,47 +593,554 @@ public sealed class ProjectToolFactory : IProjectToolService
         }
     }
 
-    /// <summary>Valida la sintaxis de un archivo PHP propuesto con `php -l` si PHP está disponible.</summary>
-    private static string? ValidatePhpSyntax(string root, string ruta, string contenido)
+    private string MoveSingleFile(Project project, string root, string originFull, string destFull, string nota, string? sessionId)
     {
-        if (string.IsNullOrWhiteSpace(ruta) || string.IsNullOrEmpty(contenido))
-            return null;
+        var content = File.ReadAllText(originFull);
+        var originRelative = Platform.PathResolver.ToRelative(root, originFull).Replace('\\', '/');
+        var destRelative = Platform.PathResolver.ToRelative(root, destFull).Replace('\\', '/');
+        var note = string.IsNullOrWhiteSpace(nota) ? $"Movido desde {originRelative}" : nota;
 
-        if (!ruta.EndsWith(".php", StringComparison.OrdinalIgnoreCase) ||
-            ruta.EndsWith(".blade.php", StringComparison.OrdinalIgnoreCase))
+        var (oldFqn, newFqn, isPhp) = PhpNamespaceMapping(originRelative, destRelative, isDirectory: false);
+        var updatedContent = RewriteMovedContent(content, originRelative, destRelative, isDirectory: false, oldFqn, newFqn, isPhp);
+
+        var preflight = PreflightPhp(root, destRelative, updatedContent);
+        if (preflight.BlockingError is not null)
+            return preflight.BlockingError;
+
+        var drafts = new List<ChangeProposalDraft>
         {
-            return null;
+            new(destRelative, updatedContent, note),
+            new(originRelative, "", "Eliminado al mover a " + destRelative, IsDeletion: true)
+        };
+
+        var updatedReferences = CollectReferenceUpdates(
+            root,
+            originRelative,
+            destRelative,
+            isDirectory: false,
+            oldFqn,
+            newFqn,
+            drafts);
+
+        return CreateMoveProposal(project, root, drafts, $"Mover {originRelative} → {destRelative}", originRelative, destRelative, sessionId, preflight.Warning);
+    }
+
+    private string MoveDirectory(Project project, string root, string originFull, string destFull, string nota, string? sessionId)
+    {
+        var originRelative = Platform.PathResolver.ToRelative(root, originFull).Replace('\\', '/').TrimEnd('/');
+        var destRelative = Platform.PathResolver.ToRelative(root, destFull).Replace('\\', '/').TrimEnd('/');
+
+        var files = new List<string>();
+        var pending = new Stack<string>();
+        pending.Push(originFull);
+        while (pending.Count > 0)
+        {
+            var dir = pending.Pop();
+            IEnumerable<string> dirFiles;
+            IEnumerable<string> dirs;
+            try
+            {
+                dirFiles = Directory.EnumerateFiles(dir);
+                dirs = Directory.EnumerateDirectories(dir);
+            }
+            catch
+            {
+                continue;
+            }
+            foreach (var file in dirFiles.OrderBy(f => f, StringComparer.Ordinal))
+            {
+                files.Add(file);
+                if (files.Count > MaxMovedFiles)
+                    return $"Error: la carpeta contiene más de {MaxMovedFiles} archivos; muévela en partes o usa proponer_cambios.";
+            }
+            foreach (var sub in dirs.OrderBy(d => d, StringComparer.Ordinal))
+            {
+                var name = Path.GetFileName(sub);
+                if (string.IsNullOrEmpty(name) || name.StartsWith('.') || SkippedDirectories.Contains(name))
+                    continue;
+                pending.Push(sub);
+            }
         }
 
-        if (!ProcessRunner.CommandExists("php"))
-            return null;
+        if (files.Count == 0)
+            return $"Error: la carpeta está vacía: {originRelative}";
 
-        var tempPath = Path.Combine(Path.GetTempPath(), $"emily_lint_{Guid.NewGuid():N}.php");
+        var (oldFqn, newFqn, isPhp) = PhpNamespaceMapping(originRelative, destRelative, isDirectory: true);
+        var drafts = new List<ChangeProposalDraft>();
+        var warnings = new List<string>();
+
+        foreach (var file in files)
+        {
+            var suffix = Platform.PathResolver.ToRelative(originFull, file).Replace('\\', '/');
+            var srcRel = originRelative + "/" + suffix;
+            var dstRel = destRelative + "/" + suffix;
+            var content = ReadTextFileSafe(file);
+            var updated = content is null
+                ? ""
+                : RewriteMovedContent(content, srcRel, dstRel, isDirectory: true, oldFqn, newFqn, isPhp);
+
+            if (content is not null)
+            {
+                var preflight = PreflightPhp(root, dstRel, updated);
+                if (preflight.BlockingError is not null)
+                    return preflight.BlockingError;
+                if (preflight.Warning is not null)
+                    warnings.Add($"{dstRel}: {preflight.Warning}");
+            }
+
+            drafts.Add(new ChangeProposalDraft(dstRel, updated, string.IsNullOrWhiteSpace(nota) ? $"Movido desde {srcRel}" : nota));
+            drafts.Add(new ChangeProposalDraft(srcRel, "", "Eliminado al mover a " + dstRel, IsDeletion: true));
+        }
+
+        CollectReferenceUpdates(root, originRelative, destRelative, isDirectory: true, oldFqn, newFqn, drafts);
+
+        var warning = warnings.Count > 0 ? string.Join("; ", warnings) : null;
+        return CreateMoveProposal(project, root, drafts, $"Mover carpeta {originRelative} → {destRelative} ({files.Count} archivos)", originRelative, destRelative, sessionId, warning);
+    }
+
+    private string CreateMoveProposal(
+        Project project,
+        string root,
+        List<ChangeProposalDraft> drafts,
+        string summary,
+        string originRelative,
+        string destRelative,
+        string? sessionId,
+        string? styleWarning)
+    {
+        var created = _changes.ProposeBatch(project.Id, root, drafts, summary, sessionId);
+
+        var sb = new StringBuilder();
+        sb.AppendLine($"Conjunto de cambios {created[0].GroupId} propuesto: mover {originRelative} → {destRelative}.");
+        foreach (var proposal in created)
+            sb.AppendLine($"- {proposal.Id} {proposal.FilePath} (+{proposal.AddedLines} −{proposal.RemovedLines}) {proposal.Note}");
+        if (styleWarning is not null)
+            sb.AppendLine($"Aviso de estilo (Pint): {styleWarning}");
+        sb.Append("Estado: pendiente de aprobación del usuario. Ningún archivo se ha movido todavía. Namespaces e imports se actualizan en las mismas propuestas.");
+        return sb.ToString();
+    }
+
+    private static string? ReadTextFileSafe(string path)
+    {
         try
         {
-            File.WriteAllText(tempPath, contenido, new UTF8Encoding(false));
-            var result = ProcessRunner.RunAsync(
-                "php",
-                ["-l", tempPath],
-                Directory.Exists(root) ? root : Path.GetTempPath(),
-                TimeSpan.FromSeconds(15)).GetAwaiter().GetResult();
-
-            if (result.TimedOut || result.Success)
+            var info = new FileInfo(path);
+            if (!info.Exists || info.Length > MaxReferenceFileBytes)
                 return null;
-
-            var output = result.CombinedOutput.Trim().Replace(tempPath, ruta, StringComparison.Ordinal);
-            return $"Error de sintaxis PHP en {ruta}; corrige antes de proponer: {output}";
+            var content = File.ReadAllText(path);
+            return content.Contains('\0') ? null : content;
         }
         catch
         {
             return null;
         }
+    }
+
+    private static (string? OldFqn, string? NewFqn, bool IsPhp) PhpNamespaceMapping(string oldRel, string newRel, bool isDirectory)
+    {
+        if (isDirectory)
+        {
+            if (!oldRel.StartsWith("app/", StringComparison.OrdinalIgnoreCase) ||
+                !newRel.StartsWith("app/", StringComparison.OrdinalIgnoreCase))
+                return (null, null, false);
+            var oldNs = "App\\" + oldRel[4..].Trim('/').Replace('/', '\\');
+            var newNs = "App\\" + newRel[4..].Trim('/').Replace('/', '\\');
+            return oldNs == newNs ? (null, null, false) : (oldNs + "\\", newNs + "\\", true);
+        }
+
+        if (!oldRel.EndsWith(".php", StringComparison.OrdinalIgnoreCase) ||
+            !newRel.EndsWith(".php", StringComparison.OrdinalIgnoreCase) ||
+            oldRel.EndsWith(".blade.php", StringComparison.OrdinalIgnoreCase) ||
+            !oldRel.StartsWith("app/", StringComparison.OrdinalIgnoreCase) ||
+            !newRel.StartsWith("app/", StringComparison.OrdinalIgnoreCase))
+            return (null, null, false);
+
+        var oldFqn = "App\\" + oldRel[4..^4].Replace('/', '\\');
+        var newFqn = "App\\" + newRel[4..^4].Replace('/', '\\');
+        return oldFqn == newFqn ? (null, null, false) : (oldFqn, newFqn, true);
+    }
+
+    private static string RewriteMovedContent(
+        string content,
+        string oldRel,
+        string newRel,
+        bool isDirectory,
+        string? oldFqn,
+        string? newFqn,
+        bool isPhpMapping)
+    {
+        var result = content;
+
+        if (result.EndsWith(".php", StringComparison.OrdinalIgnoreCase) || oldRel.EndsWith(".php", StringComparison.OrdinalIgnoreCase))
+        {
+            if (isPhpMapping && oldFqn is not null && newFqn is not null)
+            {
+                if (isDirectory)
+                {
+                    // Namespace de los archivos movidos y referencias FQN internas.
+                    result = result.Replace(oldFqn, newFqn, StringComparison.Ordinal);
+                }
+                else
+                {
+                    var oldNs = oldFqn[..(oldFqn.LastIndexOf('\\') + 1)];
+                    var newNs = newFqn[..(newFqn.LastIndexOf('\\') + 1)];
+                    if (!oldNs.Equals(newNs, StringComparison.Ordinal))
+                    {
+                        result = Regex.Replace(
+                            result,
+                            @"(?m)^(\s*namespace\s+)" + Regex.Escape(oldNs.TrimEnd('\\')) + @"(\s*;)",
+                            m => m.Groups[1].Value + newNs.TrimEnd('\\') + m.Groups[2].Value);
+                    }
+                    result = Regex.Replace(
+                        result,
+                        Regex.Escape(oldFqn) + @"(?!\w)",
+                        _ => newFqn);
+                }
+            }
+            return result;
+        }
+
+        var extension = Path.GetExtension(oldRel);
+        if (JsLikeExtensions.Contains(extension))
+        {
+            var oldDir = PosixDir(oldRel);
+            var newDir = PosixDir(newRel);
+            var oldPrefix = isDirectory ? oldRel : null;
+            var newPrefix = isDirectory ? newRel : null;
+            result = RewriteJsRelativeImports(result, oldDir, newDir, oldPrefix, newPrefix);
+        }
+
+        return result;
+    }
+
+    private static string RewriteJsRelativeImports(
+        string content,
+        string oldDir,
+        string newDir,
+        string? oldPrefix,
+        string? newPrefix)
+    {
+        return Regex.Replace(
+            content,
+            @"(?<pre>\bfrom\s+|\bimport\s*\(\s*|\brequire\s*\(\s*)(?<q>['""])(?<spec>\.\.?/[^'""]+)(?<q2>['""])",
+            match =>
+            {
+                var spec = match.Groups["spec"].Value;
+                var target = NormalizePosixPath(oldDir.Length == 0 ? spec : oldDir + "/" + spec);
+                if (oldPrefix is not null && newPrefix is not null &&
+                    (target == oldPrefix || target.StartsWith(oldPrefix + "/", StringComparison.Ordinal)))
+                {
+                    target = newPrefix + target[oldPrefix.Length..];
+                }
+
+                var relative = PosixRelative(newDir, target);
+                if (relative == spec)
+                    return match.Value;
+                return match.Groups["pre"].Value + match.Groups["q"].Value + relative + match.Groups["q2"].Value;
+            });
+    }
+
+    private static string PosixDir(string relative)
+    {
+        var index = relative.LastIndexOf('/');
+        return index <= 0 ? "" : relative[..index];
+    }
+
+    private static string NormalizePosixPath(string path)
+    {
+        var parts = path.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var stack = new List<string>();
+        foreach (var part in parts)
+        {
+            if (part == ".") continue;
+            if (part == "..")
+            {
+                if (stack.Count > 0) stack.RemoveAt(stack.Count - 1);
+                continue;
+            }
+            stack.Add(part);
+        }
+        return string.Join('/', stack);
+    }
+
+    private static string PosixRelative(string fromDir, string toPath)
+    {
+        var fromParts = fromDir.Length == 0 ? [] : fromDir.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var toParts = toPath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var common = 0;
+        while (common < fromParts.Length && common < toParts.Length &&
+               string.Equals(fromParts[common], toParts[common], StringComparison.Ordinal))
+            common++;
+
+        var up = fromParts.Length - common;
+        var parts = new List<string>();
+        for (var i = 0; i < up; i++)
+            parts.Add("..");
+        for (var i = common; i < toParts.Length; i++)
+            parts.Add(toParts[i]);
+
+        var relative = string.Join('/', parts);
+        if (relative.Length == 0 || (!relative.StartsWith('.') && !relative.StartsWith('/')))
+            relative = "./" + relative;
+        return relative;
+    }
+
+    private static int CollectReferenceUpdates(
+        string root,
+        string oldRel,
+        string newRel,
+        bool isDirectory,
+        string? oldFqn,
+        string? newFqn,
+        List<ChangeProposalDraft> drafts)
+    {
+        if (string.IsNullOrEmpty(root) || !Directory.Exists(root))
+            return 0;
+
+        var skip = new HashSet<string>(drafts.Select(d => d.FilePath.Replace('\\', '/')), StringComparer.OrdinalIgnoreCase);
+        var updated = 0;
+
+        // 1) PHP: namespaces/FQN de clases movidas.
+        if (oldFqn is not null && newFqn is not null)
+        {
+            var pattern = new Regex(Regex.Escape(oldFqn) + @"(?!\w)", RegexOptions.Compiled);
+            foreach (var file in EnumerateReferenceFiles(root, [".php"]))
+            {
+                if (updated >= MaxReferenceUpdates)
+                    break;
+                var rel = Platform.PathResolver.ToRelative(root, file).Replace('\\', '/');
+                if (skip.Contains(rel) || rel.EndsWith(".blade.php", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                var content = ReadTextFileSafe(file);
+                if (content is null || !pattern.IsMatch(content))
+                    continue;
+                var next = pattern.Replace(content, _ => newFqn);
+                if (next == content)
+                    continue;
+                drafts.Add(new ChangeProposalDraft(rel, next, "Actualizado por movimiento de " + oldRel + " → " + newRel));
+                updated++;
+            }
+        }
+
+        // 2) JS/Vue/TS: imports relativos y alias '@/...'.
+        var oldFileExt = Path.GetExtension(oldRel);
+        var oldWithoutExt = oldRel.EndsWith(oldFileExt, StringComparison.OrdinalIgnoreCase) && oldFileExt.Length > 0
+            ? oldRel[..^oldFileExt.Length]
+            : oldRel;
+        var importRegex = new Regex(@"(?<pre>\bfrom\s+|\bimport\s*\(\s*|\brequire\s*\(\s*)(?<q>['""])(?<spec>[^'""]+)(?<q2>['""])", RegexOptions.Compiled);
+        foreach (var file in EnumerateReferenceFiles(root, JsLikeExtensions))
+        {
+            if (updated >= MaxReferenceUpdates)
+                break;
+            var rel = Platform.PathResolver.ToRelative(root, file).Replace('\\', '/');
+            if (skip.Contains(rel))
+                continue;
+            var content = ReadTextFileSafe(file);
+            if (content is null || !content.Contains("from", StringComparison.Ordinal) &&
+                !content.Contains("import", StringComparison.Ordinal) && !content.Contains("require", StringComparison.Ordinal))
+                continue;
+
+            var dir = PosixDir(rel);
+            var changed = false;
+            var next = importRegex.Replace(content, match =>
+            {
+                var spec = match.Groups["spec"].Value;
+                string? target = null;
+                var wasAlias = false;
+                if (spec.StartsWith("@/", StringComparison.Ordinal))
+                {
+                    target = NormalizePosixPath("resources/js/" + spec[2..]);
+                    wasAlias = true;
+                }
+                else if (spec.StartsWith("./", StringComparison.Ordinal) || spec.StartsWith("../", StringComparison.Ordinal))
+                {
+                    target = NormalizePosixPath(dir.Length == 0 ? spec : dir + "/" + spec);
+                }
+                if (target is null)
+                    return match.Value;
+
+                var matchesOld = isDirectory
+                    ? target == oldRel || target.StartsWith(oldRel + "/", StringComparison.Ordinal)
+                    : target == oldRel || target == oldWithoutExt || target == oldRel + "/index" || target == oldWithoutExt + "/index";
+                if (!matchesOld)
+                    return match.Value;
+
+                var mapped = isDirectory ? newRel + target[oldRel.Length..] : newRel;
+                string newSpec;
+                if (wasAlias && mapped.StartsWith("resources/js/", StringComparison.Ordinal))
+                {
+                    newSpec = "@/" + mapped[13..];
+                    if (!Path.HasExtension(spec) && Path.HasExtension(newSpec))
+                        newSpec = newSpec[..^Path.GetExtension(newSpec).Length];
+                }
+                else
+                {
+                    var mappedForSpec = mapped;
+                    if (!Path.HasExtension(spec) && Path.HasExtension(mappedForSpec) && !isDirectory)
+                        mappedForSpec = mappedForSpec[..^Path.GetExtension(mappedForSpec).Length];
+                    newSpec = PosixRelative(dir, mappedForSpec);
+                }
+
+                if (newSpec == spec)
+                    return match.Value;
+                changed = true;
+                return match.Groups["pre"].Value + match.Groups["q"].Value + newSpec + match.Groups["q2"].Value;
+            });
+
+            if (!changed || next == content)
+                continue;
+            drafts.Add(new ChangeProposalDraft(rel, next, "Import actualizado por movimiento de " + oldRel + " → " + newRel));
+            updated++;
+        }
+
+        return updated;
+    }
+
+    private static IEnumerable<string> EnumerateReferenceFiles(string root, IEnumerable<string> extensions)
+    {
+        var extensionSet = new HashSet<string>(extensions, StringComparer.OrdinalIgnoreCase);
+        var starts = new[] { "app", "routes", "config", "database", "tests", Path.Combine("resources", "js"), Path.Combine("resources", "ts") }
+            .Select(sub => Path.Combine(root, sub))
+            .Where(Directory.Exists)
+            .ToList();
+        var pending = new Stack<string>();
+        foreach (var start in starts)
+            pending.Push(start);
+
+        var count = 0;
+        while (pending.Count > 0 && count < 3000)
+        {
+            var dir = pending.Pop();
+            IEnumerable<string> files;
+            IEnumerable<string> dirs;
+            try
+            {
+                files = Directory.EnumerateFiles(dir);
+                dirs = Directory.EnumerateDirectories(dir);
+            }
+            catch
+            {
+                continue;
+            }
+            foreach (var file in files)
+            {
+                var ext = Path.GetExtension(file);
+                if (!extensionSet.Contains(ext))
+                    continue;
+                count++;
+                yield return file;
+            }
+            foreach (var sub in dirs)
+            {
+                var name = Path.GetFileName(sub);
+                if (string.IsNullOrEmpty(name) || name.StartsWith('.') || SkippedDirectories.Contains(name))
+                    continue;
+                pending.Push(sub);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Verificación previa a la propuesta para PHP: `php -l` (bloqueante), PHPStan sobre un
+    /// archivo temporal dentro del proyecto (bloqueante) y Pint (solo aviso). El temporal se borra siempre.
+    /// </summary>
+    private static PreflightResult PreflightPhp(string root, string ruta, string contenido)
+    {
+        if (string.IsNullOrWhiteSpace(ruta) || string.IsNullOrEmpty(contenido))
+            return new(null, null);
+
+        if (!ruta.EndsWith(".php", StringComparison.OrdinalIgnoreCase) ||
+            ruta.EndsWith(".blade.php", StringComparison.OrdinalIgnoreCase))
+        {
+            return new(null, null);
+        }
+
+        if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root) || !ProcessRunner.CommandExists("php"))
+            return new(null, null);
+
+        string? tempRoot = null;
+        try
+        {
+            var baseDir = Path.Combine(root, ".emily-tmp");
+            tempRoot = Path.Combine(baseDir, "preflight_" + Guid.NewGuid().ToString("N")[..12]);
+            Directory.CreateDirectory(tempRoot);
+            var fileName = Path.GetFileName(ruta.Replace('\\', '/'));
+            if (string.IsNullOrWhiteSpace(fileName))
+                fileName = "archivo.php";
+            if (!fileName.EndsWith(".php", StringComparison.OrdinalIgnoreCase))
+                fileName += ".php";
+            var tempPath = Path.Combine(tempRoot, fileName);
+            File.WriteAllText(tempPath, contenido, new UTF8Encoding(false));
+            var tempRelative = Path.GetRelativePath(root, tempPath).Replace('\\', '/');
+
+            // 1) Sintaxis: php -l (bloqueante).
+            var lint = ProcessRunner.RunAsync(
+                "php",
+                ["-l", tempPath],
+                root,
+                TimeSpan.FromSeconds(15)).GetAwaiter().GetResult();
+
+            if (!lint.TimedOut && !lint.Success)
+            {
+                var lintOutput = lint.CombinedOutput.Trim().Replace(tempPath, ruta, StringComparison.Ordinal);
+                return new($"Error de sintaxis PHP en {ruta}; corrige antes de proponer: {lintOutput}", null);
+            }
+
+            // 2) PHPStan (bloqueante si hay errores en el archivo propuesto).
+            var phpstan = Path.Combine(root, "vendor", "bin", "phpstan");
+            var hasPhpstanConfig =
+                File.Exists(Path.Combine(root, "phpstan.neon")) ||
+                File.Exists(Path.Combine(root, "phpstan.neon.dist")) ||
+                File.Exists(Path.Combine(root, "phpstan.dist.neon"));
+            if (File.Exists(phpstan) && hasPhpstanConfig && File.Exists(Path.Combine(root, "vendor", "autoload.php")))
+            {
+                var analysis = ProcessRunner.RunAsync(
+                    "php",
+                    ["vendor/bin/phpstan", "analyse", "--no-progress", "--error-format=raw", tempRelative],
+                    root,
+                    TimeSpan.FromSeconds(45)).GetAwaiter().GetResult();
+
+                if (!analysis.TimedOut && !analysis.Success)
+                {
+                    var output = analysis.CombinedOutput.Trim();
+                    if (output.Length > 0)
+                    {
+                        output = output
+                            .Replace(tempPath, ruta, StringComparison.Ordinal)
+                            .Replace(tempRelative, ruta, StringComparison.Ordinal);
+                        if (output.Length > 1500)
+                            output = output[..1500] + "…";
+                        return new($"PHPStan detectó errores en {ruta}; corrige antes de proponer: {output}", null);
+                    }
+                }
+            }
+
+            // 3) Pint: solo aviso de estilo, no bloquea.
+            string? warning = null;
+            var pint = Path.Combine(root, "vendor", "bin", "pint");
+            if (File.Exists(pint))
+            {
+                var style = ProcessRunner.RunAsync(
+                    "php",
+                    ["vendor/bin/pint", "--test", tempRelative],
+                    root,
+                    TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
+                if (!style.TimedOut && !style.Success && !string.IsNullOrWhiteSpace(style.CombinedOutput))
+                    warning = $"Pint marcaría cambios de estilo en {ruta} (ejecuta `php vendor/bin/pint {ruta}` tras aplicar).";
+            }
+
+            return new(null, warning);
+        }
+        catch
+        {
+            return new(null, null);
+        }
         finally
         {
             try
             {
-                if (File.Exists(tempPath))
-                    File.Delete(tempPath);
+                if (tempRoot is not null && Directory.Exists(tempRoot))
+                    Directory.Delete(tempRoot, recursive: true);
             }
             catch
             {
@@ -616,6 +1160,16 @@ public sealed class ProjectToolFactory : IProjectToolService
         public string? Contenido { get; set; }
         public string? Nota { get; set; }
         public bool? Borrar { get; set; }
+    }
+
+    private sealed class ReportVulnerabilityDto
+    {
+        public string? Severidad { get; set; }
+        public string? Titulo { get; set; }
+        public string? Ubicacion { get; set; }
+        public string? Descripcion { get; set; }
+        public string? Evidencia { get; set; }
+        public string? Correccion { get; set; }
     }
 
     private string ProposeChanges(Project project, string root, string resumen, string archivos, string? sessionId)
@@ -651,14 +1205,17 @@ public sealed class ProjectToolFactory : IProjectToolService
                 .ToList();
 
             var lintErrors = new List<string>();
+            var warnings = new List<string>();
             foreach (var draft in drafts)
             {
                 if (draft.IsDeletion)
                     continue;
 
-                var lintError = ValidatePhpSyntax(root, draft.FilePath, draft.Content ?? "");
-                if (lintError is not null)
-                    lintErrors.Add(lintError);
+                var preflight = PreflightPhp(root, draft.FilePath, draft.Content ?? "");
+                if (preflight.BlockingError is not null)
+                    lintErrors.Add(preflight.BlockingError);
+                else if (preflight.Warning is not null)
+                    warnings.Add($"{draft.FilePath}: {preflight.Warning}");
             }
 
             if (lintErrors.Count > 0)
@@ -682,6 +1239,9 @@ public sealed class ProjectToolFactory : IProjectToolService
             foreach (var proposal in created)
                 sb.AppendLine($"- {proposal.Id} {proposal.FilePath} (+{proposal.AddedLines} −{proposal.RemovedLines})");
 
+            if (warnings.Count > 0)
+                sb.AppendLine("Avisos de estilo (Pint): " + string.Join("; ", warnings));
+
             sb.Append("Estado: pendiente de aprobación del usuario. Ningún archivo se ha modificado todavía.");
             return sb.ToString();
         }
@@ -691,7 +1251,7 @@ public sealed class ProjectToolFactory : IProjectToolService
         }
     }
 
-    private static async Task<string> RunCommandAsync(string root, string comando, CancellationToken cancellationToken)
+    private static async Task<string> RunCommandAsync(string root, string comando, bool confirmado, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(comando))
             return "Error: comando vacío.";
@@ -722,6 +1282,21 @@ public sealed class ProjectToolFactory : IProjectToolService
         if (!ProcessRunner.CommandExists(validation.FileName!))
             return $"Error: el comando '{validation.FileName}' no está disponible en el PATH.";
 
+        var isComposerRequire =
+            validation.FileName!.Equals("composer", StringComparison.OrdinalIgnoreCase) &&
+            validation.Arguments.Count > 0 &&
+            validation.Arguments[0].Equals("require", StringComparison.OrdinalIgnoreCase);
+
+        if (isComposerRequire && !confirmado)
+        {
+            return "CONFIRMACIÓN REQUERIDA: `composer require` modifica composer.json y composer.lock. " +
+                   "Pide permiso explícito al usuario con el paquete y la versión exactos, explica el motivo, " +
+                   "y solo tras un «sí» claro vuelve a llamar con confirmado=true. No has ejecutado nada todavía.";
+        }
+
+        var beforeJson = isComposerRequire ? ReadTextFileOrNull(Path.Combine(root, "composer.json")) : null;
+        var beforeLock = isComposerRequire ? ReadTextFileOrNull(Path.Combine(root, "composer.lock")) : null;
+
         var result = await ProcessRunner.RunAsync(
             validation.FileName!,
             validation.Arguments,
@@ -729,7 +1304,114 @@ public sealed class ProjectToolFactory : IProjectToolService
             CommandTimeout,
             cancellationToken).ConfigureAwait(false);
 
-        return FormatCommandResult(comando, result);
+        var output = FormatCommandResult(comando, result);
+        if (isComposerRequire)
+        {
+            var afterJson = ReadTextFileOrNull(Path.Combine(root, "composer.json"));
+            var afterLock = ReadTextFileOrNull(Path.Combine(root, "composer.lock"));
+            var diff = new StringBuilder();
+            diff.AppendLine();
+            diff.AppendLine("--- Diff de composer.json ---");
+            diff.AppendLine(BuildLineDiff("composer.json", beforeJson, afterJson));
+            diff.AppendLine("--- Diff de composer.lock (resumen) ---");
+            diff.AppendLine(BuildLockSummary(beforeLock, afterLock));
+            output += diff.ToString();
+        }
+
+        return output;
+    }
+
+    private static string? ReadTextFileOrNull(string path)
+    {
+        try
+        {
+            return File.Exists(path) ? File.ReadAllText(path) : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static string BuildLockSummary(string? before, string? after)
+    {
+        if (before == after)
+            return "(sin cambios)";
+        if (before is null)
+            return $"creado ({after!.Length} caracteres)";
+        if (after is null)
+            return "eliminado";
+        return $"modificado ({before.Length} → {after.Length} caracteres)";
+    }
+
+    private static string BuildLineDiff(string label, string? before, string? after)
+    {
+        if (before == after)
+            return $"{label}: sin cambios";
+        if (before is null)
+            return $"{label}: creado";
+        if (after is null)
+            return $"{label}: eliminado";
+
+        var a = before.Replace("\r\n", "\n").Split('\n');
+        var b = after.Replace("\r\n", "\n").Split('\n');
+        if (a.Length > 1500 || b.Length > 1500)
+            return $"{label}: cambia el número de líneas ({a.Length} → {b.Length}); diff omitido por tamaño";
+
+        var lcs = new int[a.Length + 1, b.Length + 1];
+        for (var i = a.Length - 1; i >= 0; i--)
+        {
+            for (var j = b.Length - 1; j >= 0; j--)
+            {
+                lcs[i, j] = a[i] == b[j]
+                    ? lcs[i + 1, j + 1] + 1
+                    : Math.Max(lcs[i + 1, j], lcs[i, j + 1]);
+            }
+        }
+
+        var sb = new StringBuilder();
+        var added = 0;
+        var removed = 0;
+        var shown = 0;
+        const int maxShown = 80;
+        var x = 0;
+        var y = 0;
+        while (x < a.Length && y < b.Length)
+        {
+            if (a[x] == b[y])
+            {
+                x++;
+                y++;
+            }
+            else if (lcs[x + 1, y] >= lcs[x, y + 1])
+            {
+                removed++;
+                if (shown++ < maxShown) sb.AppendLine("- " + a[x]);
+                x++;
+            }
+            else
+            {
+                added++;
+                if (shown++ < maxShown) sb.AppendLine("+ " + b[y]);
+                y++;
+            }
+        }
+        while (x < a.Length)
+        {
+            removed++;
+            if (shown++ < maxShown) sb.AppendLine("- " + a[x]);
+            x++;
+        }
+        while (y < b.Length)
+        {
+            added++;
+            if (shown++ < maxShown) sb.AppendLine("+ " + b[y]);
+            y++;
+        }
+        if (shown > maxShown)
+            sb.AppendLine($"… ({shown - maxShown} líneas más)");
+        sb.Append("Resumen: +" + added + " −" + removed);
+        return sb.ToString();
     }
 
     private sealed record CommandValidation(string? FileName, IReadOnlyList<string> Arguments, string? Error);
@@ -773,6 +1455,8 @@ public sealed class ProjectToolFactory : IProjectToolService
         {
             if (rest.Count == 0 || !AllowedComposerSubcommands.Contains(rest[0]))
                 return new(null, [], $"subcomando de composer no permitido: {(rest.Count > 0 ? rest[0] : "(vacío)")}");
+            if (rest[0].Equals("require", StringComparison.OrdinalIgnoreCase) && rest.Count < 2)
+                return new(null, [], "uso: composer require <paquete>[:versión]");
             return new("composer", rest, null);
         }
 
@@ -781,6 +1465,20 @@ public sealed class ProjectToolFactory : IProjectToolService
             if (rest.Count == 0 || !AllowedNpmSubcommands.Contains(rest[0]))
                 return new(null, [], $"subcomando de npm no permitido: {(rest.Count > 0 ? rest[0] : "(vacío)")}");
             return new("npm", rest, null);
+        }
+
+        if (head.Equals("bun", StringComparison.OrdinalIgnoreCase))
+        {
+            if (rest.Count == 0 || !AllowedBunSubcommands.Contains(rest[0]))
+                return new(null, [], $"subcomando de bun no permitido: {(rest.Count > 0 ? rest[0] : "(vacío)")}");
+            return new("bun", rest, null);
+        }
+
+        if (head.Equals("deno", StringComparison.OrdinalIgnoreCase))
+        {
+            if (rest.Count == 0 || !AllowedDenoSubcommands.Contains(rest[0]))
+                return new(null, [], $"subcomando de deno no permitido: {(rest.Count > 0 ? rest[0] : "(vacío)")}");
+            return new("deno", rest, null);
         }
 
         if (head.Equals("git", StringComparison.OrdinalIgnoreCase))
@@ -829,7 +1527,16 @@ public sealed class ProjectToolFactory : IProjectToolService
             if (checks.Count == 0)
                 return "Sin verificaciones detectadas para este proyecto.";
 
-            return string.Join('\n', checks.Select(c => $"- {c.Name}: {c.Result}"));
+            var output = string.Join('\n', checks.Select(c => $"- {c.Name}: {c.Result}"));
+            var baseline = _verifications.GetBaseline(project);
+            if (baseline is not null)
+            {
+                output += $"\n\nLínea base Refactor ({baseline.CapturedAt:yyyy-MM-dd HH:mm}): {baseline.Checks.Count} verificaciones capturadas.";
+                var comparison = _verifications.CompareWithBaseline(project);
+                if (comparison is not null)
+                    output += "\n" + comparison.Format();
+            }
+            return output;
         }
         catch (OperationCanceledException)
         {
@@ -870,5 +1577,87 @@ public sealed class ProjectToolFactory : IProjectToolService
         {
             return $"Error al analizar seguridad: {ex.Message}";
         }
+    }
+
+    private string PublishSecurityDashboard(Project project, string titulo, string resumen, string vulnerabilidades)
+    {
+        try
+        {
+            var title = string.IsNullOrWhiteSpace(titulo)
+                ? $"Informe de seguridad de {project.Name}"
+                : TruncateText(titulo.Trim(), 160);
+            var summary = TruncateText((resumen ?? "").Trim(), 2000);
+            var items = new List<ReportVulnerabilityDto>();
+
+            if (!string.IsNullOrWhiteSpace(vulnerabilidades))
+            {
+                try
+                {
+                    using var document = JsonDocument.Parse(vulnerabilidades);
+                    var array = document.RootElement;
+                    if (array.ValueKind == JsonValueKind.Object &&
+                        array.TryGetProperty("vulnerabilidades", out var nested))
+                    {
+                        array = nested;
+                    }
+
+                    if (array.ValueKind != JsonValueKind.Array)
+                        return "Error: 'vulnerabilidades' debe ser un array JSON de objetos con severidad, titulo, ubicacion, descripcion, evidencia y correccion.";
+
+                    items = JsonSerializer.Deserialize<List<ReportVulnerabilityDto>>(array.GetRawText(), ToolJsonOptions) ?? [];
+                }
+                catch (JsonException ex)
+                {
+                    return $"Error: JSON inválido en 'vulnerabilidades': {ex.Message}";
+                }
+            }
+
+            if (items.Count > 100)
+                return "Error: 'vulnerabilidades' admite como máximo 100 elementos.";
+
+            var list = items.Select(item => new SecurityReportVulnerability(
+                NormalizeReportSeverity(item.Severidad),
+                TruncateText(string.IsNullOrWhiteSpace(item.Titulo) ? "Hallazgo sin título" : item.Titulo.Trim(), 200),
+                TruncateText(string.IsNullOrWhiteSpace(item.Ubicacion) ? "Sin ubicación" : item.Ubicacion.Trim(), 220),
+                TruncateText((item.Descripcion ?? "").Trim(), 1500),
+                TruncateText((item.Evidencia ?? "").Trim(), 800),
+                TruncateText((item.Correccion ?? "").Trim(), 1500))).ToList();
+
+            var report = _security.PublishReport(project.Id, title, summary, list);
+            var high = list.Count(v => v.Severity == "ALTA");
+            var medium = list.Count(v => v.Severity == "MEDIA");
+            var low = list.Count - high - medium;
+            var detail = list.Count == 0
+                ? "sin vulnerabilidades"
+                : $"con {list.Count} {(list.Count == 1 ? "vulnerabilidad" : "vulnerabilidades")} ({high} altas, {medium} medias, {low} bajas)";
+
+            return $"Informe de seguridad publicado: «{report.Title}» {detail}. Se muestra en Dashboard del proyecto → pestaña «Informe IA» ({report.PublishedAt:dd/MM/yyyy HH:mm}).";
+        }
+        catch (Exception ex)
+        {
+            return $"Error al publicar el dashboard de seguridad: {ex.Message}";
+        }
+    }
+
+    private static string NormalizeReportSeverity(string? severity)
+    {
+        var value = (severity ?? "").Trim().ToUpperInvariant();
+        if (value.Contains("ALTA") || value.Contains("ALTO") || value.Contains("HIGH") ||
+            value.Contains("CRIT") || value.Contains("CRÍT") || value.Contains("GRAVE"))
+        {
+            return "ALTA";
+        }
+
+        if (value.Contains("BAJA") || value.Contains("BAJO") || value.Contains("LOW") || value.Contains("INFO"))
+            return "BAJA";
+
+        return "MEDIA";
+    }
+
+    private static string TruncateText(string value, int maxLength)
+    {
+        if (value.Length <= maxLength)
+            return value;
+        return value[..(maxLength - 1)].TrimEnd() + "…";
     }
 }

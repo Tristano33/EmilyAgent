@@ -298,6 +298,25 @@ public sealed class WorkspaceService : IWorkspaceService
                 return false;
 
             meta.Checkpoint = next;
+
+            // La memoria del proyecto conserva un resumen condensado de la sesión para futuras sesiones.
+            try
+            {
+                var lines = (next.Summary ?? "")
+                    .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Where(line => line.Length > 0)
+                    .ToList();
+                if (lines.Count > 0)
+                {
+                    var condensed = string.Join(" · ", lines);
+                    AppendProjectMemory(projectId, "Sesión", condensed, sessionId);
+                }
+            }
+            catch
+            {
+                // La memoria del proyecto es best-effort.
+            }
+
             return true;
         }
         catch
@@ -440,6 +459,55 @@ public sealed class WorkspaceService : IWorkspaceService
 
     public ProjectStateCache UpdateProjectState(string projectId, Action<ProjectStateCache> mutate) =>
         _projectStateStore.Update(projectId, mutate);
+
+    public IReadOnlyList<ProjectMemoryEntry> LoadProjectMemory(string projectId) =>
+        _projectStateStore.Load(projectId).ProjectMemory?.ToList() ?? [];
+
+    public ProjectMemoryEntry? AppendProjectMemory(
+        string projectId,
+        string kind,
+        string text,
+        string? sessionId = null)
+    {
+        var trimmed = (text ?? "").Trim();
+        if (trimmed.Length == 0)
+            return null;
+        if (trimmed.Length > 600)
+            trimmed = trimmed[..599].TrimEnd() + "…";
+
+        kind = string.IsNullOrWhiteSpace(kind) ? "Nota" : kind.Trim();
+        ProjectMemoryEntry? result = null;
+
+        _projectStateStore.Update(projectId, state =>
+        {
+            state.ProjectMemory ??= [];
+            var existing = state.ProjectMemory.FirstOrDefault(m =>
+                string.Equals(m.Text, trimmed, StringComparison.Ordinal));
+            if (existing is not null)
+            {
+                state.ProjectMemory.Remove(existing);
+                existing.Kind = kind;
+                existing.SessionId = sessionId;
+                existing.CreatedAt = DateTimeOffset.Now;
+                state.ProjectMemory.Insert(0, existing);
+                result = existing;
+                return;
+            }
+
+            result = new ProjectMemoryEntry
+            {
+                Kind = kind,
+                Text = trimmed,
+                SessionId = sessionId,
+                CreatedAt = DateTimeOffset.Now
+            };
+            state.ProjectMemory.Insert(0, result);
+            if (state.ProjectMemory.Count > 40)
+                state.ProjectMemory.RemoveRange(40, state.ProjectMemory.Count - 40);
+        });
+
+        return result;
+    }
 
     private void SaveSnapshot(Project project)
     {

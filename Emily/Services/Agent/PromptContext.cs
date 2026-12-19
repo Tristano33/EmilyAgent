@@ -12,4 +12,12 @@ public sealed record PromptContext(
     IReadOnlyList<string> Attachments,
     string SessionSummary = "",
     string ProjectMap = "",
-    string SessionChanges = "");
+    string SessionChanges = "",
+    string AgentName = AppSettings.DefaultAgentName,
+    string AgentDescription = AppSettings.DefaultAgentDescription,
+    string AgentInstructions = "",
+    string SecurityReport = "",
+    string AdditionalSystemPrompt = "",
+    string ProjectMemory = "",
+    string ProjectMetrics = "",
+    string RefactorBaseline = "");

@@ -23,4 +23,8 @@ public sealed class ProjectStateCache
     public List<VerificationCheck> Verifications { get; set; } = [];
     public List<SecurityFinding> SecurityFindings { get; set; } = [];
     public bool HasSecurityScan { get; set; }
+    public SecurityDashboardReport? SecurityReport { get; set; }
+    public RefactorBaseline? RefactorBaseline { get; set; }
+    public List<ProjectMemoryEntry> ProjectMemory { get; set; } = [];
+    public Dictionary<string, long> SessionTokensUsed { get; set; } = new();
 }

@@ -4,19 +4,22 @@
              x:Class="Emily.Views.StatusBarView"
              x:DataType="vm:MainViewModel">
 
-    <Border Background="#0C0E14" BorderBrush="#232838" BorderThickness="0,1,0,0" Padding="14,0">
+    <Border Background="#0C0E14" BorderBrush="#202838" BorderThickness="0,1,0,0" Padding="14,0">
         <Grid ColumnDefinitions="*,Auto">
             <StackPanel Orientation="Horizontal" Spacing="14" VerticalAlignment="Center" ClipToBounds="True">
-                <TextBlock x:Name="BranchText" Text="{Binding StatusBranch}" Classes="mono" FontSize="11" Foreground="#8B94A8"
+                <TextBlock x:Name="BranchText" Text="{Binding StatusBranch}" Classes="mono" FontSize="11" Foreground="#8E99AF"
                            MaxWidth="240" TextTrimming="CharacterEllipsis" />
-                <TextBlock x:Name="StackText" Text="{Binding ProjectStackSummary}" FontSize="11" Foreground="#6B7385"
+                <TextBlock x:Name="StackText" Text="{Binding ProjectStackSummary}" FontSize="11" Foreground="#6C778D"
                            TextTrimming="CharacterEllipsis" />
-                <TextBlock x:Name="McpText" Text="{Binding McpStatusText}" FontSize="11" Foreground="#6B7385"
+                <TextBlock x:Name="McpText" Text="{Binding McpStatusText}" FontSize="11" Foreground="#6C778D"
                            TextTrimming="CharacterEllipsis" />
-                <TextBlock x:Name="CacheText" Text="{Binding CacheStatusText}" FontSize="11" Foreground="#6B7385"
+                <TextBlock x:Name="CacheText" Text="{Binding CacheStatusText}" FontSize="11" Foreground="#6C778D"
+                           TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="TokensText" Text="{Binding TokenUsageText}" FontSize="11" Foreground="#8E99AF"
+                           ToolTip.Tip="Tokens usados en esta sesión / presupuesto por sesión"
                            TextTrimming="CharacterEllipsis" />
             </StackPanel>
-            <TextBlock Grid.Column="1" Text="Emily 0.1" FontSize="11" Foreground="#6B7385" VerticalAlignment="Center" Margin="12,0,0,0" />
+            <TextBlock Grid.Column="1" Text="{Binding AgentName}" FontSize="11" Foreground="#6C778D" VerticalAlignment="Center" Margin="12,0,0,0" />
         </Grid>
     </Border>
 </UserControl>

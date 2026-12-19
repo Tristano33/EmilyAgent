@@ -48,11 +48,45 @@ public partial class MainViewModel : ViewModelBase
     private bool _initializing = true;
     private string? _mcpEditingOriginalName;
     private readonly SemaphoreSlim _toolApprovalGate = new(1, 1);
+    private CancellationTokenSource? _responseCts;
     private TaskCompletionSource<bool>? _toolApprovalCompletion;
     private ProjectViewModel? _nameEditProject;
     private SessionViewModel? _nameEditSession;
     private Action? _pendingConfirm;
     private readonly List<ChangeProposalViewModel> _allProposals = [];
+    private List<ModelProfile> _editingModels = new();
+    private string _editingActiveModelId = "";
+    private string? _editingModelId;
+    private long _sessionTokensUsed;
+
+    private string _tokenUsageText = "";
+    private bool _hasTokenBudgetWarning;
+    private bool _tokenBudgetExceeded;
+
+    public string TokenUsageText
+    {
+        get => _tokenUsageText;
+        private set => SetProperty(ref _tokenUsageText, value);
+    }
+
+    public bool HasTokenBudgetWarning
+    {
+        get => _hasTokenBudgetWarning;
+        private set => SetProperty(ref _hasTokenBudgetWarning, value);
+    }
+
+    public bool TokenBudgetExceeded
+    {
+        get => _tokenBudgetExceeded;
+        private set => SetProperty(ref _tokenBudgetExceeded, value);
+    }
+
+    public string TokenBudgetWarningText => TokenBudgetExceeded
+        ? "Presupuesto de tokens de la sesión agotado. Inicia una sesión nueva o amplía el presupuesto en Ajustes."
+        : "Has usado más del 80 % del presupuesto de tokens de esta sesión.";
+
+    [ObservableProperty]
+    private string _settingsTokenBudget = "";
 
     /// <summary>Se dispara para abrir la ventana de revisión detallada de cambios.</summary>
     public event Action<string?>? ReviewChangesRequested;
@@ -69,6 +103,7 @@ public partial class MainViewModel : ViewModelBase
     public ObservableCollection<ContextFile> ContextFiles { get; } = [];
     public ObservableCollection<ChangeProposalViewModel> ChangeProposals { get; } = [];
     public ObservableCollection<SecurityFinding> SecurityFindings { get; } = [];
+    public ObservableCollection<ModelProfileViewModel> ModelProfiles { get; } = [];
     public ObservableCollection<AttachmentViewModel> Attachments { get; } = [];
 
     /// <summary>Se dispara cuando cambia el hilo de mensajes (mensaje nuevo o chunk de streaming).</summary>
@@ -138,13 +173,34 @@ public partial class MainViewModel : ViewModelBase
     private bool _isSettingsOpen;
 
     [ObservableProperty]
-    private string _settingsBaseUrl = "";
+    private bool _isModelEditorOpen;
 
     [ObservableProperty]
-    private string _settingsModel = "";
+    private string _modelEditorTitle = "Nuevo modelo";
 
     [ObservableProperty]
-    private string _settingsApiKey = "";
+    private string _modelEditLabel = "";
+
+    [ObservableProperty]
+    private string _modelEditBaseUrl = "";
+
+    [ObservableProperty]
+    private string _modelEditModel = "";
+
+    [ObservableProperty]
+    private string _modelEditApiKey = "";
+
+    [ObservableProperty]
+    private string _modelEditError = "";
+
+    [ObservableProperty]
+    private string _settingsAgentName = "";
+
+    [ObservableProperty]
+    private string _settingsAgentDescription = "";
+
+    [ObservableProperty]
+    private string _settingsAgentInstructions = "";
 
     [ObservableProperty]
     private string _settingsStatusMessage = "";
@@ -449,11 +505,50 @@ public partial class MainViewModel : ViewModelBase
     public string VerificationButtonLabel => IsRunningVerification ? "Ejecutando…" : "Ejecutar verificaciones";
     public bool VerificationButtonEnabled => !IsRunningVerification && ActiveProject is not null;
     public string SecurityButtonLabel => IsScanningSecurity ? "Analizando…" : "Analizar seguridad";
-    public bool SecurityButtonEnabled => !IsScanningSecurity && ActiveProject is not null;
+    public bool SecurityButtonEnabled => !IsScanningSecurity && !IsBusy && ActiveProject is not null;
 
-    public string ModelName => string.IsNullOrWhiteSpace(_settings.Model)
-        ? AppSettings.DefaultModel
-        : _settings.Model;
+    private ModelProfile? ActiveModelProfile =>
+        _settings.Models.FirstOrDefault(m => m.Id == _settings.ActiveModelId) ?? _settings.Models.FirstOrDefault();
+
+    public string ModelName
+    {
+        get
+        {
+            var active = ActiveModelProfile;
+            if (active is not null && !string.IsNullOrWhiteSpace(active.Label))
+                return active.Label;
+            return string.IsNullOrWhiteSpace(_settings.Model)
+                ? AppSettings.DefaultModel
+                : _settings.Model;
+        }
+    }
+
+    public string ModelTooltip
+    {
+        get
+        {
+            var active = ActiveModelProfile;
+            if (active is not null)
+                return $"{active.Model} · {active.BaseUrl}";
+            return ModelName;
+        }
+    }
+
+    public bool HasModelProfiles => ModelProfiles.Count > 0;
+    public bool HasModelEditError => !string.IsNullOrWhiteSpace(ModelEditError);
+
+    partial void OnModelEditErrorChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasModelEditError));
+    }
+
+    public string AgentName => string.IsNullOrWhiteSpace(_settings.AgentName)
+        ? AppSettings.DefaultAgentName
+        : _settings.AgentName.Trim();
+
+    public string AgentInitial => AgentName[..1].ToUpperInvariant();
+
+    public string WindowTitle => $"{AgentName} — Agente Laravel";
 
     public string SettingsFilePath => _settingsService.SettingsFilePath;
 
@@ -635,6 +730,7 @@ public partial class MainViewModel : ViewModelBase
     {
         OnPropertyChanged(nameof(CanSend));
         OnPropertyChanged(nameof(ComposerHint));
+        OnPropertyChanged(nameof(SecurityButtonEnabled));
         SendMessageCommand.NotifyCanExecuteChanged();
     }
 
@@ -907,7 +1003,7 @@ public partial class MainViewModel : ViewModelBase
 
         session.Messages.Clear();
         foreach (var message in stored)
-            session.Messages.Add(ChatMessageViewModel.FromModel(message));
+            session.Messages.Add(ChatMessageViewModel.FromModel(message, AgentName));
 
         session.IsHistoryLoaded = true;
     }
@@ -926,6 +1022,41 @@ public partial class MainViewModel : ViewModelBase
 
             if (changed && ActiveProject is not null)
                 _workspace.UpdateSessionMode(ActiveProject.Id, ActiveSession.Id, mode.Kind);
+        }
+
+        if (mode.Kind == AgentModeKind.Refactor && ActiveProject is not null &&
+            _verificationService.GetBaseline(ActiveProject.Model) is null)
+        {
+            _ = EnsureRefactorBaselineAsync(ActiveProject);
+        }
+    }
+
+    /// <summary>Captura automáticamente la línea base Refactor la primera vez que se usa el modo en el proyecto.</summary>
+    private async Task EnsureRefactorBaselineAsync(ProjectViewModel project)
+    {
+        try
+        {
+            if (_verificationService.GetBaseline(project.Model) is not null)
+                return;
+
+            var sessionId = ReferenceEquals(ActiveProject, project) ? ActiveSession?.Id : null;
+            var baseline = await _verificationService.CaptureBaselineAsync(project.Model, sessionId);
+            if (!ReferenceEquals(ActiveProject, project))
+                return;
+
+            Verifications.Clear();
+            foreach (var check in baseline.Checks)
+                Verifications.Add(check);
+            OnPropertyChanged(nameof(HasVerifications));
+            if (string.IsNullOrWhiteSpace(ChangesStatusMessage))
+            {
+                ChangesStatusMessage = $"Línea base Refactor capturada: {baseline.Checks.Count} verificaciones.";
+                ChangesStatusIsError = false;
+            }
+        }
+        catch
+        {
+            // La captura automática de la línea base es best-effort.
         }
     }
 
@@ -961,6 +1092,7 @@ public partial class MainViewModel : ViewModelBase
         if (matchingMode is not null)
             SelectMode(matchingMode);
 
+        InitializeSessionTokens();
         LoadSessionAttachments();
         ReloadProposals(project);
         PersistActiveSelection(project, session.Id);
@@ -987,10 +1119,89 @@ public partial class MainViewModel : ViewModelBase
         }
 
         ActiveSession = null;
+        InitializeSessionTokens();
         LoadSessionAttachments();
         ReloadProposals(project);
         PersistActiveSelection(project, null);
         NotifyChatChanged();
+    }
+
+    private void InitializeSessionTokens()
+    {
+        _sessionTokensUsed = 0;
+        if (ActiveProject is not null && ActiveSession is not null)
+        {
+            try
+            {
+                var state = _workspace.LoadProjectState(ActiveProject.Id);
+                if (state.SessionTokensUsed.TryGetValue(ActiveSession.Id, out var used))
+                    _sessionTokensUsed = used;
+            }
+            catch
+            {
+                // El contador de tokens es best-effort.
+            }
+        }
+
+        UpdateTokenUsage();
+    }
+
+    private void UpdateTokenUsage()
+    {
+        var budget = Math.Max(1000, _settings.TokenBudgetPerSession);
+        var used = _sessionTokensUsed;
+        TokenUsageText = $"{used:N0} / {budget:N0} tokens";
+        var ratio = (double)used / budget;
+        HasTokenBudgetWarning = ratio >= 0.8;
+        TokenBudgetExceeded = ratio >= 1.0;
+        OnPropertyChanged(nameof(TokenBudgetWarningText));
+    }
+
+    private void RecordTokenUsage(AgentUsage usage)
+    {
+        if (ActiveProject is null || ActiveSession is null)
+            return;
+
+        var total = usage.TotalTokens;
+        if (total <= 0)
+            return;
+
+        _sessionTokensUsed += total;
+        var projectId = ActiveProject.Id;
+        var sessionId = ActiveSession.Id;
+        try
+        {
+            _workspace.UpdateProjectState(projectId, state => state.SessionTokensUsed[sessionId] = _sessionTokensUsed);
+        }
+        catch
+        {
+            // Si no se puede persistir el uso, el contador en memoria sigue activo.
+        }
+
+        UpdateTokenUsage();
+    }
+
+    private static string FormatProjectMemory(IReadOnlyList<ProjectMemoryEntry> entries)
+    {
+        if (entries.Count == 0)
+            return "";
+
+        var sb = new StringBuilder();
+        foreach (var entry in entries.OrderByDescending(e => e.CreatedAt).Take(20))
+            sb.AppendLine($"- [{entry.Kind}] {entry.Text}");
+        return sb.ToString().Trim();
+    }
+
+    private static string FormatRefactorBaseline(RefactorBaseline? baseline)
+    {
+        if (baseline is null)
+            return "";
+
+        var sb = new StringBuilder();
+        sb.AppendLine($"Capturada {baseline.CapturedAt:yyyy-MM-dd HH:mm} ({baseline.Checks.Count} verificaciones):");
+        foreach (var check in baseline.Checks)
+            sb.AppendLine($"- {check.Name}: {check.Result}");
+        return sb.ToString().Trim();
     }
 
     private void PersistActiveSelection(ProjectViewModel project, string? sessionId)
@@ -1177,15 +1388,68 @@ public partial class MainViewModel : ViewModelBase
     {
         SecurityFindings.Clear();
         var snapshot = _securityScanner.GetCached(project.Id);
-        HasSecurityScan = snapshot.HasScanned;
+        SecurityDashboardReport? report = null;
+        try
+        {
+            report = _securityScanner.GetPublishedReport(project.Id);
+        }
+        catch
+        {
+            // Sin informe publicado disponible.
+        }
 
-        foreach (var finding in snapshot.Findings)
+        var findings = new List<SecurityFinding>(snapshot.Findings);
+        if (report is not null)
+        {
+            foreach (var vulnerability in report.Vulnerabilities)
+            {
+                var alreadyListed = findings.Any(f =>
+                    string.Equals(f.Title, vulnerability.Title, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(f.Location, vulnerability.Location, StringComparison.OrdinalIgnoreCase));
+                if (!alreadyListed)
+                    findings.Add(ToSecurityFinding(vulnerability));
+            }
+        }
+
+        foreach (var finding in findings.OrderBy(f => SeverityRank(f.Severity)))
             SecurityFindings.Add(finding);
+
+        HasSecurityScan = snapshot.HasScanned || report is not null;
 
         OnPropertyChanged(nameof(SecurityFindingsSummary));
         OnPropertyChanged(nameof(HasSecurityFindings));
         OnPropertyChanged(nameof(SecurityEmptyText));
     }
+
+    private static SecurityFinding ToSecurityFinding(SecurityReportVulnerability vulnerability)
+    {
+        var (severity, background, cardBackground, cardBorder) = vulnerability.Severity.ToUpperInvariant() switch
+        {
+            "ALTA" => ("ALTA", "#B62B25", "#1E1416", "#4A2424"),
+            "MEDIA" => ("MEDIA", "#9A7418", "#1D1A12", "#4A3D1D"),
+            _ => ("BAJA", "#2F6FA8", "#111A24", "#24405A")
+        };
+
+        return new SecurityFinding(
+            severity,
+            vulnerability.Title,
+            vulnerability.Location,
+            background,
+            cardBackground,
+            cardBorder,
+            vulnerability.Evidence,
+            vulnerability.Remediation,
+            vulnerability.Description,
+            "Informe IA",
+            vulnerability.Importance);
+    }
+
+    private static int SeverityRank(string severity) => severity.ToUpperInvariant() switch
+    {
+        "ALTA" => 0,
+        "MEDIA" => 1,
+        _ => 2
+    };
 
     private void UpdateContextFiles()
     {
@@ -1620,6 +1884,105 @@ public partial class MainViewModel : ViewModelBase
         }
     }
 
+    /// <summary>Pide a Emily que corrija una vulnerabilidad concreta del informe IA.</summary>
+    public async Task<string?> RunSecurityFixAsync(SecurityReportVulnerability vulnerability)
+    {
+        var project = ActiveProject;
+        if (project is null)
+            return "No hay un proyecto activo.";
+
+        if (IsBusy)
+            return "Emily ya está respondiendo. Espera a que termine para corregir la vulnerabilidad.";
+
+        if (ActiveSession is null)
+            CreateSession(project);
+
+        if (ActiveSession is null)
+            return "No se pudo crear una sesión para la corrección.";
+
+        var text = $"Corrige la vulnerabilidad «{vulnerability.Title}» ({vulnerability.Location}) del informe de seguridad.";
+        return await SendMessageTextAsync(
+            text,
+            clearComposer: false,
+            AgentModeKind.Sanitization,
+            BuildSecurityFixSystemPrompt(vulnerability));
+    }
+
+    private static string BuildSecurityFixSystemPrompt(SecurityReportVulnerability vulnerability)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("El desarrollador eligió corregir esta vulnerabilidad del informe de seguridad del dashboard:");
+        sb.AppendLine($"- Severidad: {vulnerability.Severity}");
+        sb.AppendLine($"- Título: {vulnerability.Title}");
+        sb.AppendLine($"- Ubicación: {vulnerability.Location}");
+        if (!string.IsNullOrWhiteSpace(vulnerability.Description))
+            sb.AppendLine($"- Descripción: {LimitText(vulnerability.Description, 1200)}");
+        if (!string.IsNullOrWhiteSpace(vulnerability.Evidence))
+            sb.AppendLine($"- Evidencia: {LimitText(vulnerability.Evidence, 800)}");
+        if (!string.IsNullOrWhiteSpace(vulnerability.Remediation))
+            sb.AppendLine($"- Corrección sugerida: {LimitText(vulnerability.Remediation, 1200)}");
+        sb.AppendLine($"- Importancia asignada por el desarrollador: {ImportanceLabel(vulnerability.Importance)}");
+        sb.AppendLine(string.IsNullOrWhiteSpace(vulnerability.DeveloperComment)
+            ? "- Comentario del desarrollador: (sin comentario)."
+            : $"- Comentario del desarrollador: {vulnerability.DeveloperComment.Trim()}");
+        sb.AppendLine();
+        sb.AppendLine("Corrige únicamente esta vulnerabilidad y respeta el comentario del desarrollador. No toques otras vulnerabilidades marcadas como «No importante». Propón los cambios con las herramientas, explica el riesgo mitigado y vuelve a verificar.");
+        return sb.ToString().Trim();
+    }
+
+    private string BuildPublishedSecurityReportContext(string projectId)
+    {
+        SecurityDashboardReport? report;
+        try
+        {
+            report = _securityScanner.GetPublishedReport(projectId);
+        }
+        catch
+        {
+            return "";
+        }
+
+        if (report is null || report.Vulnerabilities.Count == 0)
+            return "";
+
+        var sb = new StringBuilder();
+        sb.AppendLine($"Informe: {report.Title}");
+        if (!string.IsNullOrWhiteSpace(report.Summary))
+            sb.AppendLine(LimitText(report.Summary, 1200));
+
+        for (var i = 0; i < report.Vulnerabilities.Count; i++)
+        {
+            var v = report.Vulnerabilities[i];
+            sb.AppendLine($"- [{i + 1}] {v.Severity} · {ImportanceLabel(v.Importance)} · {v.Title} ({v.Location})");
+            if (!string.IsNullOrWhiteSpace(v.Description))
+                sb.AppendLine($"  Descripción: {LimitText(v.Description, 300)}");
+            if (!string.IsNullOrWhiteSpace(v.Evidence))
+                sb.AppendLine($"  Evidencia: {LimitText(v.Evidence, 200)}");
+            if (!string.IsNullOrWhiteSpace(v.Remediation))
+                sb.AppendLine($"  Corrección sugerida: {LimitText(v.Remediation, 300)}");
+            if (!string.IsNullOrWhiteSpace(v.DeveloperComment))
+                sb.AppendLine($"  Comentario del desarrollador: {LimitText(v.DeveloperComment, 500)}");
+        }
+
+        return sb.ToString().Trim();
+    }
+
+    private static string ImportanceLabel(string? importance) => importance switch
+    {
+        "Importante" => "Importante",
+        "No importante" => "No importante",
+        _ => "Sin decidir"
+    };
+
+    private static string LimitText(string value, int maxLength)
+    {
+        var text = (value ?? "").Trim();
+        return text.Length <= maxLength ? text : text[..maxLength] + "…";
+    }
+
+    private const string SecurityAuditPrompt =
+        "Analiza ahora la seguridad de este proyecto. Revisa el código y ejecuta las herramientas necesarias (incluye las auditorías de dependencias con ejecutar_verificacion) y publica el informe actualizado con publicar_dashboard_seguridad con todas las vulnerabilidades encontradas; si no hay hallazgos, publica un informe indicando que no se encontraron vulnerabilidades. En este paso solo analiza y publica el informe: no propongas ni apliques cambios.";
+
     [RelayCommand]
     private async Task ScanSecurityAsync()
     {
@@ -1630,17 +1993,7 @@ public partial class MainViewModel : ViewModelBase
         IsScanningSecurity = true;
         try
         {
-            var findings = await Task.Run(() => _securityScanner.Scan(project.Model));
-            if (ReferenceEquals(ActiveProject, project))
-            {
-                SecurityFindings.Clear();
-                foreach (var finding in findings)
-                    SecurityFindings.Add(finding);
-                HasSecurityScan = true;
-                OnPropertyChanged(nameof(SecurityFindingsSummary));
-                OnPropertyChanged(nameof(HasSecurityFindings));
-                OnPropertyChanged(nameof(SecurityEmptyText));
-            }
+            await RunSecurityAnalysisAsync();
         }
         catch (Exception ex)
         {
@@ -1659,6 +2012,36 @@ public partial class MainViewModel : ViewModelBase
         {
             IsScanningSecurity = false;
         }
+    }
+
+    /// <summary>
+    /// Ejecuta el análisis de seguridad completo del proyecto activo: escaneo local y, después,
+    /// una auditoría con la IA que publica el informe en el dashboard. Devuelve un mensaje de
+    /// error para mostrar en la UI, o null si terminó correctamente.
+    /// </summary>
+    public async Task<string?> RunSecurityAnalysisAsync()
+    {
+        var project = ActiveProject;
+        if (project is null)
+            return "No hay un proyecto activo.";
+
+        await Task.Run(() => _securityScanner.Scan(project.Model));
+        if (ReferenceEquals(ActiveProject, project))
+            LoadSecurity(project);
+
+        if (!ReferenceEquals(ActiveProject, project))
+            return null;
+
+        if (IsBusy)
+            return "Emily ya está respondiendo. Espera a que termine para completar el análisis con IA.";
+
+        if (ActiveSession is null)
+            CreateSession(project);
+
+        if (ActiveSession is null)
+            return "No se pudo crear una sesión para el análisis con IA.";
+
+        return await SendMessageTextAsync(SecurityAuditPrompt, clearComposer: false, AgentModeKind.Sanitization);
     }
 
     private void RequestReviewChanges(string? proposalId)
@@ -1918,10 +2301,11 @@ public partial class MainViewModel : ViewModelBase
             message = $"No se pudo aplicar {proposal.FilePath}: {ex.Message}";
         }
 
+        var changedPath = proposal.FilePath;
         ReloadProposals(project);
         SetChangesStatus(message, isError);
         if (!isError)
-            StartPostChangeChecks(project);
+            StartPostChangeChecks(project, [changedPath]);
     }
 
     private void DiscardProposal(ChangeProposalViewModel proposal)
@@ -1988,7 +2372,7 @@ public partial class MainViewModel : ViewModelBase
         ReloadProposals(project);
         SetChangesStatus(message, isError);
         if (!isError)
-            StartPostChangeChecks(project);
+            StartPostChangeChecks(project, [filePath]);
     }
 
     [RelayCommand]
@@ -2022,6 +2406,7 @@ public partial class MainViewModel : ViewModelBase
 
         var applied = 0;
         var errors = new List<string>();
+        var changedPaths = new List<string>();
         foreach (var proposalId in proposalIds)
         {
             var filePath = _allProposals.FirstOrDefault(p => string.Equals(p.Id, proposalId, StringComparison.Ordinal))?.FilePath ?? proposalId;
@@ -2029,6 +2414,7 @@ public partial class MainViewModel : ViewModelBase
             {
                 _changeProposals.Apply(project.Id, project.Model.Path, proposalId, ActiveSession?.Id);
                 applied++;
+                changedPaths.Add(filePath);
             }
             catch (Exception ex)
             {
@@ -2049,7 +2435,7 @@ public partial class MainViewModel : ViewModelBase
         }
 
         if (applied > 0)
-            StartPostChangeChecks(project);
+            StartPostChangeChecks(project, changedPaths);
     }
 
     [RelayCommand]
@@ -2083,6 +2469,7 @@ public partial class MainViewModel : ViewModelBase
 
         var reverted = 0;
         var errors = new List<string>();
+        var changedPaths = new List<string>();
         for (var i = proposalIds.Count - 1; i >= 0; i--)
         {
             var proposalId = proposalIds[i];
@@ -2091,6 +2478,7 @@ public partial class MainViewModel : ViewModelBase
             {
                 _changeProposals.Revert(project.Id, project.Model.Path, proposalId, ActiveSession?.Id);
                 reverted++;
+                changedPaths.Add(filePath);
             }
             catch (Exception ex)
             {
@@ -2111,19 +2499,19 @@ public partial class MainViewModel : ViewModelBase
         }
 
         if (reverted > 0)
-            StartPostChangeChecks(project);
+            StartPostChangeChecks(project, changedPaths);
     }
 
     /// <summary>Tras aplicar o revertir cambios se ejecutan verificaciones y se re-escanea seguridad.</summary>
-    private void StartPostChangeChecks(ProjectViewModel project)
+    private void StartPostChangeChecks(ProjectViewModel project, IReadOnlyList<string>? changedPaths = null)
     {
         if (!ReferenceEquals(ActiveProject, project))
             return;
 
-        _ = RunPostChangeChecksAsync(project);
+        _ = RunPostChangeChecksAsync(project, changedPaths);
     }
 
-    private async Task RunPostChangeChecksAsync(ProjectViewModel project)
+    private async Task RunPostChangeChecksAsync(ProjectViewModel project, IReadOnlyList<string>? changedPaths = null)
     {
         try
         {
@@ -2136,7 +2524,18 @@ public partial class MainViewModel : ViewModelBase
                 Verifications.Add(check);
             OnPropertyChanged(nameof(HasVerifications));
 
-            var findings = await Task.Run(() => _securityScanner.Scan(project.Model));
+            var comparison = _verificationService.CompareWithBaseline(project.Model);
+            if (comparison is { HasRegressions: true })
+            {
+                var prefix = string.IsNullOrWhiteSpace(ChangesStatusMessage) ? "" : ChangesStatusMessage + " · ";
+                ChangesStatusMessage = prefix + comparison.Format();
+                ChangesStatusIsError = true;
+            }
+
+            var paths = changedPaths?.Where(p => !string.IsNullOrWhiteSpace(p)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var findings = await Task.Run(() => paths is { Count: > 0 }
+                ? _securityScanner.ScanFiles(project.Model, paths)
+                : _securityScanner.Scan(project.Model));
             if (!ReferenceEquals(ActiveProject, project))
                 return;
 
@@ -2160,28 +2559,39 @@ public partial class MainViewModel : ViewModelBase
         if (IsBusy)
             return;
 
+        await SendMessageTextAsync(ComposerText.Trim(), clearComposer: true);
+    }
+
+    private async Task<string?> SendMessageTextAsync(string text, bool clearComposer, AgentModeKind? modeOverride = null, string extraSystemPrompt = "")
+    {
+        if (IsBusy)
+            return null;
+
         var project = ActiveProject;
         var session = ActiveSession;
-        var text = ComposerText.Trim();
 
         if (project is null || session is null || text.Length == 0)
-            return;
+            return null;
 
-        var mode = _selectedMode?.Kind ?? session.Mode;
+        var mode = modeOverride ?? _selectedMode?.Kind ?? session.Mode;
         var attachments = Attachments.Select(a => a.DisplayText).ToList();
 
         IsBusy = true;
         IsAttachMenuOpen = false;
-        ComposerText = "";
+        if (clearComposer)
+            ComposerText = "";
+        _responseCts?.Dispose();
+        _responseCts = new CancellationTokenSource();
+        var cancellationToken = _responseCts.Token;
 
         var userMessage = _workspace.AppendMessage(project.Id, session.Id, ChatMessageRole.User, text);
-        session.Messages.Add(ChatMessageViewModel.FromModel(userMessage));
+        session.Messages.Add(ChatMessageViewModel.FromModel(userMessage, AgentName));
         session.Refresh();
         project.NotifySessionsChanged();
         OnPropertyChanged(nameof(ActiveSessionTitle));
         NotifyChatChanged();
 
-        var assistantMessage = new ChatMessageViewModel(ChatMessageRole.Assistant, "Pensando…", DateTimeOffset.Now)
+        var assistantMessage = new ChatMessageViewModel(ChatMessageRole.Assistant, "Pensando…", DateTimeOffset.Now, AgentName)
         {
             IsStreaming = true
         };
@@ -2220,7 +2630,15 @@ public partial class MainViewModel : ViewModelBase
             attachments,
             checkpoint?.Summary ?? "",
             TryBuildProjectMap(project.Path),
-            BuildSessionChangesSummary(project.Id, session.Id));
+            BuildSessionChangesSummary(project.Id, session.Id),
+            AgentName,
+            _settings.AgentDescription,
+            _settings.AgentInstructions,
+            BuildPublishedSecurityReportContext(project.Id),
+            extraSystemPrompt,
+            BuildProjectMemoryContext(project.Id),
+            mode == AgentModeKind.Refactor ? TryBuildProjectMetrics(project.Path) : "",
+            FormatRefactorBaseline(_verificationService.GetBaseline(project.Model)));
 
         var tools = new List<AITool>();
         tools.AddRange(_projectToolService.CreateTools(project.Model, session.Id));
@@ -2241,7 +2659,7 @@ public partial class MainViewModel : ViewModelBase
 
         try
         {
-            await foreach (var evt in _agentService.StreamReplyAsync(request))
+            await foreach (var evt in _agentService.StreamReplyAsync(request, cancellationToken))
             {
                 switch (evt)
                 {
@@ -2255,6 +2673,10 @@ public partial class MainViewModel : ViewModelBase
                         builder.Append(delta.Text);
                         assistantMessage.Text = builder.ToString();
                         ChatUpdated?.Invoke(this, EventArgs.Empty);
+                        break;
+
+                    case AgentUsage usage:
+                        RecordTokenUsage(usage);
                         break;
 
                     case AgentToolCall toolCall:
@@ -2362,20 +2784,44 @@ public partial class MainViewModel : ViewModelBase
         }
         catch (OperationCanceledException)
         {
-            assistantMessage.IsError = true;
-            assistantMessage.Text = "La solicitud fue cancelada.";
+            // El usuario detuvo la respuesta: se conserva el texto parcial recibido.
+            var partialText = builder.ToString().Trim();
+            if (partialText.Length > 0)
+            {
+                assistantMessage.Text = partialText;
+                _workspace.AppendMessage(project.Id, session.Id, ChatMessageRole.Assistant, partialText, toolExchanges);
+                session.Refresh();
+                project.NotifySessionsChanged();
+            }
+            else
+            {
+                assistantMessage.Text = "Respuesta detenida.";
+            }
         }
         catch (Exception ex)
         {
             assistantMessage.IsError = true;
             assistantMessage.Text = $"No se pudo obtener respuesta: {ex.Message}";
+            return ex.Message;
         }
         finally
         {
             assistantMessage.IsStreaming = false;
+            _responseCts?.Dispose();
+            _responseCts = null;
             IsBusy = false;
             NotifyChatChanged();
         }
+
+        return null;
+    }
+
+    [RelayCommand]
+    private void StopResponse()
+    {
+        // Libera una aprobación de herramienta pendiente (se rechaza) y cancela el stream.
+        CompleteToolApproval(false);
+        _responseCts?.Cancel();
     }
 
     /// <summary>Fuerza el checkpoint de la sesión activa (cierre de la app o cambio de proyecto).</summary>
@@ -2403,7 +2849,7 @@ public partial class MainViewModel : ViewModelBase
             if (toolName == "ejecutar_verificacion")
                 LoadVerifications(project);
 
-            if (toolName == "analizar_seguridad")
+            if (toolName is "analizar_seguridad" or "publicar_dashboard_seguridad")
                 LoadSecurity(project);
         }
         catch
@@ -2417,6 +2863,30 @@ public partial class MainViewModel : ViewModelBase
         try
         {
             return ProjectMap.Build(projectPath);
+        }
+        catch
+        {
+            return "";
+        }
+    }
+
+    private static string TryBuildProjectMetrics(string projectPath)
+    {
+        try
+        {
+            return ProjectMetrics.Build(projectPath);
+        }
+        catch
+        {
+            return "";
+        }
+    }
+
+    private string BuildProjectMemoryContext(string projectId)
+    {
+        try
+        {
+            return FormatProjectMemory(_workspace.LoadProjectMemory(projectId));
         }
         catch
         {
@@ -2484,10 +2954,32 @@ public partial class MainViewModel : ViewModelBase
 
     private void OpenSettings()
     {
-        SettingsBaseUrl = _settings.BaseUrl;
-        SettingsModel = _settings.Model;
-        SettingsApiKey = _settings.ApiKey;
+        _editingModels = _settings.Models.Select(m => m.Clone()).ToList();
+        if (_editingModels.Count == 0)
+        {
+            _editingModels.Add(new ModelProfile
+            {
+                Id = "default",
+                BaseUrl = _settings.BaseUrl,
+                Model = _settings.Model,
+                ApiKey = _settings.ApiKey
+            });
+        }
+        _editingActiveModelId = _settings.ActiveModelId;
+        if (_editingModels.All(m => m.Id != _editingActiveModelId))
+            _editingActiveModelId = _editingModels[0].Id;
+        IsModelEditorOpen = false;
+        ModelEditError = "";
+        _editingModelId = null;
+        RefreshModelProfiles();
+        SettingsAgentName = AgentName;
+        SettingsAgentDescription = string.IsNullOrWhiteSpace(_settings.AgentDescription)
+            ? AppSettings.DefaultAgentDescription
+            : _settings.AgentDescription;
+        SettingsAgentInstructions = _settings.AgentInstructions;
+        SettingsTokenBudget = _settings.TokenBudgetPerSession.ToString();
         SettingsStatusMessage = "";
+        SettingsTestMessage = "";
         IsSettingsOpen = true;
     }
 
@@ -2495,32 +2987,267 @@ public partial class MainViewModel : ViewModelBase
     {
         IsSettingsOpen = false;
         SettingsStatusMessage = "";
+        SettingsTestMessage = "";
     }
 
-    private void SaveSettings()
+    [RelayCommand(CanExecute = nameof(CanTestConnection))]
+    private async Task TestConnectionAsync()
     {
-        var baseUrl = SettingsBaseUrl.Trim();
-        var model = SettingsModel.Trim();
-        var apiKey = SettingsApiKey.Trim();
+        IsTestingConnection = true;
+        SettingsStatusMessage = "";
+        SettingsTestMessage = "";
+        try
+        {
+            var baseUrl = IsModelEditorOpen ? ModelEditBaseUrl.Trim() : "";
+            var model = IsModelEditorOpen ? ModelEditModel.Trim() : "";
+            var apiKey = IsModelEditorOpen ? ModelEditApiKey.Trim() : "";
+
+            if (!IsModelEditorOpen)
+            {
+                var active = _editingModels.FirstOrDefault(m => m.Id == _editingActiveModelId)
+                             ?? _editingModels.FirstOrDefault();
+                if (active is null)
+                {
+                    SettingsStatusMessage = "No hay ningún modelo configurado para probar.";
+                    return;
+                }
+                baseUrl = active.BaseUrl;
+                model = active.Model;
+                apiKey = active.ApiKey;
+            }
+
+            await _agentService.TestConnectionAsync(new AppSettings
+            {
+                BaseUrl = baseUrl,
+                Model = model,
+                ApiKey = apiKey
+            });
+            SettingsTestMessage = "Conexión correcta: la URL, la API key y el modelo funcionan.";
+        }
+        catch (Exception ex)
+        {
+            SettingsStatusMessage = $"Prueba fallida: {ex.Message}";
+        }
+        finally
+        {
+            IsTestingConnection = false;
+        }
+    }
+
+    private bool CanTestConnection() => !IsTestingConnection;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(TestConnectionCommand))]
+    private bool _isTestingConnection;
+
+    [ObservableProperty]
+    private string _settingsTestMessage = "";
+
+    public bool HasSettingsTestMessage => !string.IsNullOrWhiteSpace(SettingsTestMessage);
+
+    partial void OnSettingsTestMessageChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasSettingsTestMessage));
+    }
+
+    private void RefreshModelProfiles()
+    {
+        ModelProfiles.Clear();
+        foreach (var model in _editingModels)
+        {
+            ModelProfiles.Add(new ModelProfileViewModel(
+                model,
+                model.Id == _editingActiveModelId,
+                UseModel,
+                EditModel,
+                DeleteModel));
+        }
+        OnPropertyChanged(nameof(HasModelProfiles));
+    }
+
+    [RelayCommand]
+    private void NewModel()
+    {
+        _editingModelId = null;
+        ModelEditorTitle = "Nuevo modelo";
+        ModelEditLabel = "";
+        ModelEditBaseUrl = AppSettings.DefaultBaseUrl;
+        ModelEditModel = "";
+        ModelEditApiKey = "";
+        ModelEditError = "";
+        IsModelEditorOpen = true;
+    }
+
+    [RelayCommand]
+    private void EditModel(string? id)
+    {
+        var model = _editingModels.FirstOrDefault(m => m.Id == id);
+        if (model is null)
+            return;
+        _editingModelId = model.Id;
+        ModelEditorTitle = "Editar modelo";
+        ModelEditLabel = model.Label;
+        ModelEditBaseUrl = model.BaseUrl;
+        ModelEditModel = model.Model;
+        ModelEditApiKey = model.ApiKey;
+        ModelEditError = "";
+        IsModelEditorOpen = true;
+    }
+
+    private void UseModel(string id)
+    {
+        if (_editingModels.All(m => m.Id != id))
+            return;
+        _editingActiveModelId = id;
+        RefreshModelProfiles();
+    }
+
+    private void DeleteModel(string id)
+    {
+        if (_editingModels.Count <= 1)
+        {
+            SettingsStatusMessage = "Debe haber al menos un modelo guardado.";
+            return;
+        }
+
+        var model = _editingModels.FirstOrDefault(m => m.Id == id);
+        if (model is null)
+            return;
+        _editingModels.Remove(model);
+        if (_editingActiveModelId == id)
+            _editingActiveModelId = _editingModels[0].Id;
+        if (_editingModelId == id)
+        {
+            IsModelEditorOpen = false;
+            _editingModelId = null;
+            ModelEditError = "";
+        }
+        SettingsStatusMessage = "";
+        RefreshModelProfiles();
+    }
+
+    [RelayCommand]
+    private void CancelModelEdit()
+    {
+        IsModelEditorOpen = false;
+        _editingModelId = null;
+        ModelEditError = "";
+    }
+
+    [RelayCommand]
+    private void SaveModel()
+    {
+        var label = ModelEditLabel.Trim();
+        var baseUrl = ModelEditBaseUrl.Trim();
+        var modelName = ModelEditModel.Trim();
+        var apiKey = ModelEditApiKey.Trim();
+
+        if (label.Length == 0)
+        {
+            ModelEditError = "Indica una etiqueta para identificar el modelo.";
+            return;
+        }
 
         if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri) ||
             (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
         {
-            SettingsStatusMessage = "La URL base debe ser una URL http:// o https:// válida.";
+            ModelEditError = "La URL base debe ser una URL http:// o https:// válida.";
             return;
         }
 
-        if (model.Length == 0)
+        if (modelName.Length == 0)
         {
-            SettingsStatusMessage = "Indica el modelo a usar.";
+            ModelEditError = "Indica el nombre del modelo.";
             return;
         }
+
+        if (apiKey.Length == 0 && !IsLocalEndpoint(uri))
+        {
+            ModelEditError = "Indica la API Key. Solo puede quedar vacía con un proveedor local (localhost / 127.0.0.1).";
+            return;
+        }
+
+        if (_editingModelId is not null)
+        {
+            var existing = _editingModels.FirstOrDefault(m => m.Id == _editingModelId);
+            if (existing is not null)
+            {
+                existing.Label = label;
+                existing.BaseUrl = baseUrl;
+                existing.Model = modelName;
+                existing.ApiKey = apiKey;
+            }
+        }
+        else
+        {
+            var created = new ModelProfile
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                Label = label,
+                BaseUrl = baseUrl,
+                Model = modelName,
+                ApiKey = apiKey
+            };
+            _editingModels.Add(created);
+            if (string.IsNullOrWhiteSpace(_editingActiveModelId))
+                _editingActiveModelId = created.Id;
+        }
+
+        IsModelEditorOpen = false;
+        _editingModelId = null;
+        ModelEditError = "";
+        SettingsStatusMessage = "";
+        RefreshModelProfiles();
+    }
+
+    private static bool IsLocalEndpoint(Uri endpoint)
+    {
+        var host = endpoint.Host.Trim('[', ']');
+        return host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+            || host == "127.0.0.1"
+            || host == "::1"
+            || host.Equals("0.0.0.0", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void SaveSettings()
+    {
+        if (IsModelEditorOpen)
+        {
+            SettingsStatusMessage = "Guarda o cancela el modelo en edición antes de guardar los ajustes.";
+            return;
+        }
+
+        if (_editingModels.Count == 0)
+        {
+            SettingsStatusMessage = "Añade al menos un modelo.";
+            return;
+        }
+
+        if (_editingModels.All(m => m.Id != _editingActiveModelId))
+            _editingActiveModelId = _editingModels[0].Id;
+        var active = _editingModels.First(m => m.Id == _editingActiveModelId);
+
+        var budget = AppSettings.DefaultTokenBudgetPerSession;
+        var budgetText = SettingsTokenBudget.Trim().Replace(",", "").Replace(".", "").Replace(" ", "");
+        if (budgetText.Length > 0 && (!int.TryParse(budgetText, out budget) || budget < 1000))
+        {
+            SettingsStatusMessage = "El presupuesto de tokens por sesión debe ser un número entero mayor o igual que 1000.";
+            return;
+        }
+        if (budgetText.Length == 0)
+            budget = AppSettings.DefaultTokenBudgetPerSession;
 
         var settings = new AppSettings
         {
-            BaseUrl = baseUrl,
-            Model = model,
-            ApiKey = apiKey
+            BaseUrl = active.BaseUrl,
+            Model = active.Model,
+            ApiKey = active.ApiKey,
+            ActiveModelId = _editingActiveModelId,
+            Models = _editingModels.Select(m => m.Clone()).ToList(),
+            AgentName = SettingsAgentName.Trim(),
+            AgentDescription = SettingsAgentDescription.Trim(),
+            AgentInstructions = SettingsAgentInstructions.Trim(),
+            TokenBudgetPerSession = budget
         };
 
         try
@@ -2534,9 +3261,14 @@ public partial class MainViewModel : ViewModelBase
         }
 
         _settings = settings;
+        UpdateTokenUsage();
         SettingsStatusMessage = "";
         IsSettingsOpen = false;
         OnPropertyChanged(nameof(ModelName));
+        OnPropertyChanged(nameof(ModelTooltip));
+        OnPropertyChanged(nameof(AgentName));
+        OnPropertyChanged(nameof(AgentInitial));
+        OnPropertyChanged(nameof(WindowTitle));
         OnPropertyChanged(nameof(ComposerHint));
     }
 

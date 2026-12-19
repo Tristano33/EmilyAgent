@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
+using System.Threading.Tasks;
 using Emily.Models;
 using Emily.Services.Settings;
 using Microsoft.Agents.AI;
@@ -40,52 +42,22 @@ public sealed class OpenAiCompatibleAgentService : IAgentService
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var settings = _settingsService.Load();
-        var baseUrl = (settings.BaseUrl ?? "").Trim().TrimEnd('/');
-        var model = (settings.Model ?? "").Trim();
-        var apiKey = (settings.ApiKey ?? "").Trim();
-
-        if (string.IsNullOrWhiteSpace(baseUrl) ||
-            !Uri.TryCreate(baseUrl, UriKind.Absolute, out var endpoint) ||
-            (endpoint.Scheme != Uri.UriSchemeHttp && endpoint.Scheme != Uri.UriSchemeHttps))
-        {
-            throw new InvalidOperationException(
-                "La URL base del proveedor no es válida. Configúrala en Ajustes (⚙), por ejemplo https://api.openai.com/v1.");
-        }
-
-        if (string.IsNullOrWhiteSpace(model))
-        {
-            throw new InvalidOperationException(
-                "Falta el modelo. Configúralo en Ajustes (⚙), por ejemplo gpt-5-codex o llama3.1.");
-        }
-
-        if (string.IsNullOrWhiteSpace(apiKey))
-        {
-            if (!IsLocalEndpoint(endpoint))
-            {
-                throw new InvalidOperationException(
-                    "Falta la API key. Configúrala en Ajustes (⚙) o define OPENAI_API_KEY.");
-            }
-
-            // Ollama/LM Studio locales no requieren key, pero el SDK exige un valor no vacío.
-            apiKey = "no-key";
-        }
-
-        var client = new OpenAIClient(
-            new ApiKeyCredential(apiKey),
-            new OpenAIClientOptions { Endpoint = endpoint });
-
-        var chatClient = client.GetChatClient(model).AsIChatClient();
+        var chatClient = CreateChatClient(settings);
         var tools = request.Tools?.ToList() ?? [];
         var invokingClient = new FunctionInvokingChatClient(chatClient)
         {
             MaximumIterationsPerRequest = MaxToolIterationsPerRequest
         };
+        var agentName = string.IsNullOrWhiteSpace(settings.AgentName) ? AppSettings.DefaultAgentName : settings.AgentName.Trim();
+        var agentDescription = string.IsNullOrWhiteSpace(settings.AgentDescription)
+            ? AppSettings.DefaultAgentDescription
+            : settings.AgentDescription.Trim();
         var agent = new ChatClientAgent(
             invokingClient,
             new ChatClientAgentOptions
             {
-                Name = "Emily",
-                Description = "Agente de desarrollo Laravel + Inertia Vue + Livewire",
+                Name = agentName,
+                Description = agentDescription,
                 ChatOptions = new ChatOptions
                 {
                     Instructions = request.SystemPrompt,
@@ -107,6 +79,9 @@ public sealed class OpenAiCompatibleAgentService : IAgentService
         }
 
         var toolNames = new Dictionary<string, string>(StringComparer.Ordinal);
+        long inputTokens = 0;
+        long outputTokens = 0;
+        long outputChars = 0;
 
         await foreach (var update in agent.RunStreamingAsync(messages, session, cancellationToken: cancellationToken))
         {
@@ -118,8 +93,14 @@ public sealed class OpenAiCompatibleAgentService : IAgentService
                 {
                     switch (content)
                     {
+                        case UsageContent usage when usage.Details is not null:
+                            inputTokens += usage.Details.InputTokenCount ?? 0;
+                            outputTokens += usage.Details.OutputTokenCount ?? 0;
+                            break;
+
                         case TextContent text when !string.IsNullOrEmpty(text.Text):
                             emittedText = true;
+                            outputChars += text.Text.Length;
                             yield return new AgentTextDelta(text.Text);
                             break;
 
@@ -154,7 +135,26 @@ public sealed class OpenAiCompatibleAgentService : IAgentService
             }
 
             if (!emittedText && !string.IsNullOrEmpty(update.Text))
+            {
+                outputChars += update.Text.Length;
                 yield return new AgentTextDelta(update.Text);
+            }
+        }
+
+        if (inputTokens > 0 || outputTokens > 0)
+        {
+            yield return new AgentUsage(
+                (int)Math.Min(inputTokens, int.MaxValue),
+                (int)Math.Min(outputTokens, int.MaxValue),
+                IsEstimate: false);
+        }
+        else
+        {
+            // Estimación aproximada: ~4 caracteres por token en entrada y salida.
+            var inputChars = (request.SystemPrompt?.Length ?? 0) + messages.Sum(m => m.Text?.Length ?? 0);
+            var estimatedInput = (int)Math.Min(int.MaxValue, (inputChars + 3) / 4);
+            var estimatedOutput = (int)Math.Min(int.MaxValue, (outputChars + 3) / 4);
+            yield return new AgentUsage(estimatedInput, estimatedOutput, IsEstimate: true);
         }
     }
 
@@ -195,6 +195,87 @@ public sealed class OpenAiCompatibleAgentService : IAgentService
         if (string.IsNullOrEmpty(value))
             return "";
         return value.Length <= maxLength ? value : value[..maxLength] + "…";
+    }
+
+    /// <summary>
+    /// Hace una llamada corta al modelo con los ajustes dados. Sirve para comprobar
+    /// la URL, la API key y el modelo antes de chatear.
+    /// </summary>
+    public async Task TestConnectionAsync(AppSettings settings)
+    {
+        var chatClient = CreateChatClient(settings);
+
+        try
+        {
+            await chatClient.GetResponseAsync(
+                [new AiChatMessage(ChatRole.User, "Responde solo: ok")],
+                new ChatOptions { MaxOutputTokens = 16 }).ConfigureAwait(false);
+        }
+        catch (ClientResultException ex) when (ex.Status is 401 or 403)
+        {
+            throw new InvalidOperationException(
+                $"La API key no es válida o no tiene permiso (HTTP {ex.Status}). Revisa la key en Ajustes.", ex);
+        }
+        catch (ClientResultException ex) when (ex.Status == 404)
+        {
+            throw new InvalidOperationException(
+                "No se encontró el modelo o la ruta de la API (HTTP 404). Revisa el modelo y la URL base.", ex);
+        }
+        catch (ClientResultException ex) when (ex.Status == 429)
+        {
+            throw new InvalidOperationException(
+                "El proveedor limitó las peticiones o no tiene saldo (HTTP 429). Inténtalo más tarde.", ex);
+        }
+        catch (ClientResultException ex)
+        {
+            throw new InvalidOperationException(
+                $"El proveedor devolvió un error (HTTP {ex.Status}). {ex.Message}", ex);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new InvalidOperationException(
+                "No se pudo conectar con la URL base. Revisa la URL y tu conexión.", ex);
+        }
+    }
+
+    /// <summary>Valida los ajustes y crea el cliente de chat. Lanza un mensaje claro si falta algo.</summary>
+    private static IChatClient CreateChatClient(AppSettings settings)
+    {
+        var baseUrl = (settings.BaseUrl ?? "").Trim().TrimEnd('/');
+        var model = (settings.Model ?? "").Trim();
+        var apiKey = (settings.ApiKey ?? "").Trim();
+
+        if (string.IsNullOrWhiteSpace(baseUrl) ||
+            !Uri.TryCreate(baseUrl, UriKind.Absolute, out var endpoint) ||
+            (endpoint.Scheme != Uri.UriSchemeHttp && endpoint.Scheme != Uri.UriSchemeHttps))
+        {
+            throw new InvalidOperationException(
+                "La URL base del proveedor no es válida. Configúrala en Ajustes (⚙), por ejemplo https://api.openai.com/v1.");
+        }
+
+        if (string.IsNullOrWhiteSpace(model))
+        {
+            throw new InvalidOperationException(
+                "Falta el modelo. Configúralo en Ajustes (⚙), por ejemplo gpt-5-codex o llama3.1.");
+        }
+
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            if (!IsLocalEndpoint(endpoint))
+            {
+                throw new InvalidOperationException(
+                    "Falta la API key. Configúrala en Ajustes (⚙) o define OPENAI_API_KEY.");
+            }
+
+            // Ollama/LM Studio locales no requieren key, pero el SDK exige un valor no vacío.
+            apiKey = "no-key";
+        }
+
+        var client = new OpenAIClient(
+            new ApiKeyCredential(apiKey),
+            new OpenAIClientOptions { Endpoint = endpoint });
+
+        return client.GetChatClient(model).AsIChatClient();
     }
 
     private static bool IsLocalEndpoint(Uri endpoint)

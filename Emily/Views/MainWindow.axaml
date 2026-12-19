@@ -8,11 +8,11 @@
         x:Class="Emily.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Icon="/Assets/avalonia-logo.ico"
-        Title="Emily — Agente Laravel"
+        Title="{Binding WindowTitle}"
         Width="1400" Height="880"
         MinWidth="960" MinHeight="640"
         RequestedThemeVariant="Dark"
-        Background="#0F1117"
+        Background="#0B0E15"
         FontFamily="Inter, DejaVu Sans"
         KeyDown="OnWindowKeyDown">
 
@@ -31,62 +31,170 @@
 
         <!-- Overlay modal de ajustes del proveedor y MCP -->
         <Border Grid.RowSpan="3" IsVisible="{Binding IsSettingsOpen}" Background="#99000000">
-            <Border Classes="card" MaxWidth="600" MaxHeight="760" Margin="20" HorizontalAlignment="Center" VerticalAlignment="Center"
-                    Padding="24" Background="#161A24" BorderBrush="#313A4E" CornerRadius="12">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Spacing="14">
+            <Border Classes="card" MaxWidth="640" MaxHeight="780" Margin="16" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Padding="0" Background="#151A26" BorderBrush="#2E3850" CornerRadius="18"
+                    BoxShadow="0 24 60 0 #55000000">
+                <Grid RowDefinitions="Auto,*">
+                    <Border Padding="24,20,24,16" BorderBrush="#232C3E" BorderThickness="0,0,0,1">
                         <Grid ColumnDefinitions="*,Auto">
                             <StackPanel Spacing="3" Margin="0,0,12,0">
-                                <TextBlock Text="Ajustes del proveedor" FontSize="17" FontWeight="SemiBold" Foreground="#F0F2F7" />
-                                <TextBlock Text="API compatible con OpenAI: OpenAI, OpenRouter, Groq, Ollama o LM Studio."
-                                           FontSize="12" Foreground="#8B94A8" TextWrapping="Wrap" />
+                                <TextBlock Text="Ajustes" FontSize="19" FontWeight="SemiBold" Foreground="#F4F6FB" />
+                                <TextBlock Text="Proveedor, agente y servidores MCP."
+                                           FontSize="12" Foreground="#8E99AF" TextWrapping="Wrap" />
                             </StackPanel>
                             <Button Grid.Column="1" Theme="{StaticResource BareButton}"
                                     Command="{Binding CloseSettingsCommand}"
-                                    Width="28" Height="28" VerticalAlignment="Top" ToolTip.Tip="Cerrar ajustes">
-                                <TextBlock Text="✕" FontSize="13" Foreground="#8B94A8"
+                                    Width="32" Height="32" VerticalAlignment="Top" ToolTip.Tip="Cerrar ajustes">
+                                <TextBlock Text="✕" FontSize="13" Foreground="#8E99AF"
                                            HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Button>
                         </Grid>
+                    </Border>
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Spacing="16" Margin="24,18,24,8">
 
-                        <StackPanel Spacing="5">
-                            <TextBlock Classes="caption" Text="URL BASE" />
-                            <TextBox Text="{Binding SettingsBaseUrl, Mode=TwoWay}" PlaceholderText="https://api.openai.com/v1"
-                                     Background="#11151E" BorderBrush="#2A3142" BorderThickness="1" CornerRadius="8"
-                                     Padding="10,8" Foreground="#E6E9F0" FontSize="13" />
+                        <StackPanel Spacing="8">
+                            <TextBlock Classes="caption" Text="MODELOS" />
+                            <TextBlock Text="Guarda la etiqueta, la URL, el nombre del modelo y la API Key. La API Key se cifra en tu usuario de Windows."
+                                       FontSize="11" Foreground="#6C778D" TextWrapping="Wrap" />
+
+                            <ItemsControl ItemsSource="{Binding ModelProfiles}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Spacing="6" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:ModelProfileViewModel">
+                                        <Border Background="#0F1522" BorderBrush="#2B3549" BorderThickness="1" CornerRadius="8" Padding="10,8">
+                                            <StackPanel Spacing="5">
+                                                <Grid ColumnDefinitions="*,Auto">
+                                                    <TextBlock Text="{Binding Label}" FontSize="12" FontWeight="SemiBold" Foreground="#E6E9F0"
+                                                               TextWrapping="Wrap" Margin="0,0,8,0" />
+                                                    <Border Grid.Column="1" Background="#1F5E3A" CornerRadius="4" Padding="5,1"
+                                                            IsVisible="{Binding IsActive}" VerticalAlignment="Center">
+                                                        <TextBlock Text="ACTIVO" FontSize="9" Foreground="#D6F5E3" />
+                                                    </Border>
+                                                </Grid>
+                                                <TextBlock Text="{Binding ModelName}" Classes="mono" FontSize="11" Foreground="#AEB9CE" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding BaseUrl}" FontSize="10" Foreground="#808CA3" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding ApiKeyStatus}" FontSize="10" Foreground="#808CA3" TextWrapping="Wrap" />
+                                                <WrapPanel Orientation="Horizontal" Margin="0,3,0,-4">
+                                                    <Button Classes="secondary" Content="Usar"
+                                                            Command="{Binding UseCommand}" IsVisible="{Binding IsNotActive}"
+                                                            FontSize="10" Padding="7,3" Margin="0,0,5,4" />
+                                                    <Button Classes="secondary" Content="Editar"
+                                                            Command="{Binding EditCommand}" FontSize="10" Padding="7,3" Margin="0,0,5,4" />
+                                                    <Button Classes="secondary" Content="Eliminar"
+                                                            Command="{Binding DeleteCommand}" FontSize="10" Padding="7,3" Margin="0,0,0,4" />
+                                                </WrapPanel>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <WrapPanel Orientation="Horizontal">
+                                <Button Classes="secondary" Content="＋ Añadir modelo"
+                                        Command="{Binding NewModelCommand}"
+                                        FontSize="12" Padding="12,6" Margin="0,0,8,6" />
+                            </WrapPanel>
+
+                            <Border IsVisible="{Binding IsModelEditorOpen}" Background="#0F1522" BorderBrush="#2B3549"
+                                    BorderThickness="1" CornerRadius="8" Padding="12">
+                                <StackPanel Spacing="9">
+                                    <TextBlock Text="{Binding ModelEditorTitle}" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FB" />
+
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Classes="caption" Text="ETIQUETA" />
+                                        <TextBox Classes="field" Text="{Binding ModelEditLabel, Mode=TwoWay}"
+                                                 PlaceholderText="Ejemplo: DeepSeek rápido" MaxLength="60" />
+                                    </StackPanel>
+
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Classes="caption" Text="URL BASE" />
+                                        <TextBox Classes="field" Text="{Binding ModelEditBaseUrl, Mode=TwoWay}"
+                                                 PlaceholderText="https://api.openai.com/v1" />
+                                    </StackPanel>
+
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Classes="caption" Text="NOMBRE DEL MODELO" />
+                                        <TextBox Classes="field" Text="{Binding ModelEditModel, Mode=TwoWay}"
+                                                 PlaceholderText="gpt-5-codex" />
+                                    </StackPanel>
+
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Classes="caption" Text="API KEY" />
+                                        <TextBox Classes="field" Text="{Binding ModelEditApiKey, Mode=TwoWay}"
+                                                 PasswordChar="●" PlaceholderText="sk-…" />
+                                        <TextBlock Text="Se guarda cifrada en tu usuario de Windows. Puede quedar vacía solo con un proveedor local (localhost / 127.0.0.1)."
+                                                   FontSize="11" Foreground="#6C778D" TextWrapping="Wrap" />
+                                    </StackPanel>
+
+                                    <TextBlock IsVisible="{Binding HasModelEditError}" Text="{Binding ModelEditError}"
+                                               FontSize="11" Foreground="#FF8A80" TextWrapping="Wrap" />
+
+                                    <WrapPanel Orientation="Horizontal" Margin="0,0,0,-6">
+                                        <Button Classes="primary" Content="Guardar modelo"
+                                                Command="{Binding SaveModelCommand}" FontSize="12" Padding="12,6" Margin="0,0,8,6" />
+                                        <Button Classes="secondary" Content="Cancelar"
+                                                Command="{Binding CancelModelEditCommand}" FontSize="12" Padding="12,6" Margin="0,0,0,6" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <StackPanel Spacing="4">
+                                <TextBlock Classes="caption" Text="ARCHIVO DE CONFIGURACIÓN" />
+                                <SelectableTextBlock Text="{Binding SettingsFilePath}" Classes="mono" FontSize="11"
+                                                     Foreground="#8E99AF" TextWrapping="Wrap" />
+                            </StackPanel>
                         </StackPanel>
 
-                        <StackPanel Spacing="5">
-                            <TextBlock Classes="caption" Text="MODELO" />
-                            <TextBox Text="{Binding SettingsModel, Mode=TwoWay}" PlaceholderText="gpt-5-codex"
-                                     Background="#11151E" BorderBrush="#2A3142" BorderThickness="1" CornerRadius="8"
-                                     Padding="10,8" Foreground="#E6E9F0" FontSize="13" />
-                        </StackPanel>
+                        <StackPanel Spacing="8">
+                            <TextBlock Classes="caption" Text="AGENTE" />
+                            <Border Classes="section">
+                                <StackPanel Spacing="12">
+                                    <StackPanel Spacing="5">
+                                        <TextBlock Classes="caption" Text="NOMBRE" />
+                                        <TextBox Classes="field" Text="{Binding SettingsAgentName, Mode=TwoWay}"
+                                                 PlaceholderText="Emily" MaxLength="40" />
+                                        <TextBlock Text="Se muestra en la barra superior y en el chat."
+                                                   FontSize="11" Foreground="#6C778D" TextWrapping="Wrap" />
+                                    </StackPanel>
 
-                        <StackPanel Spacing="5">
-                            <TextBlock Classes="caption" Text="API KEY" />
-                            <TextBox Text="{Binding SettingsApiKey, Mode=TwoWay}" PasswordChar="●" PlaceholderText="sk-…"
-                                     Background="#11151E" BorderBrush="#2A3142" BorderThickness="1" CornerRadius="8"
-                                     Padding="10,8" Foreground="#E6E9F0" FontSize="13" />
-                            <TextBlock Text="Puede quedar vacía solo si el proveedor es local (localhost / 127.0.0.1)."
-                                       FontSize="11" Foreground="#6B7385" TextWrapping="Wrap" />
-                        </StackPanel>
+                                    <StackPanel Spacing="5">
+                                        <TextBlock Classes="caption" Text="ROL O DESCRIPCIÓN" />
+                                        <TextBox Classes="field" Text="{Binding SettingsAgentDescription, Mode=TwoWay}"
+                                                 PlaceholderText="agente de desarrollo especializada en Laravel e Inertia + Vue" />
+                                    </StackPanel>
 
-                        <StackPanel Spacing="4">
-                            <TextBlock Classes="caption" Text="ARCHIVO DE CONFIGURACIÓN" />
-                            <SelectableTextBlock Text="{Binding SettingsFilePath}" Classes="mono" FontSize="11"
-                                                 Foreground="#8B94A8" TextWrapping="Wrap" />
-                        </StackPanel>
+                                    <StackPanel Spacing="5">
+                                        <TextBlock Classes="caption" Text="INSTRUCCIONES PERSONALIZADAS" />
+                                        <TextBox Classes="field" Text="{Binding SettingsAgentInstructions, Mode=TwoWay}"
+                                                 AcceptsReturn="True" TextWrapping="Wrap" MinHeight="96"
+                                                 PlaceholderText="Ejemplo: responde en tono formal y propone tests con Pest." />
+                                        <TextBlock Text="Se añaden al prompt del sistema. Déjalo vacío para usar las instrucciones por defecto."
+                                                   FontSize="11" Foreground="#6C778D" TextWrapping="Wrap" />
+                                    </StackPanel>
 
-                        <Border Height="1" Background="#252B39" Margin="0,2" />
+                                    <StackPanel Spacing="5">
+                                        <TextBlock Classes="caption" Text="PRESUPUESTO DE TOKENS POR SESIÓN" />
+                                        <TextBox Classes="field" Text="{Binding SettingsTokenBudget, Mode=TwoWay}"
+                                                 PlaceholderText="200000" MaxLength="10" />
+                                        <TextBlock Text="Aviso al superar el 80 % y en la barra de estado. Déjalo vacío para usar 200000."
+                                                   FontSize="11" Foreground="#6C778D" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
 
                         <StackPanel Spacing="8">
                             <TextBlock Classes="caption" Text="MCP" />
                             <TextBlock Text="Servidores MCP stdio, HTTP o SSE configurados en:"
-                                       FontSize="11" Foreground="#6B7385" TextWrapping="Wrap" />
+                                       FontSize="11" Foreground="#6C778D" TextWrapping="Wrap" />
                             <SelectableTextBlock Text="{Binding McpConfigPath}" Classes="mono" FontSize="11"
-                                                 Foreground="#8B94A8" TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding McpStatusDetail}" FontSize="11" Foreground="#A9B2C5" TextWrapping="Wrap" />
+                                                 Foreground="#8E99AF" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding McpStatusDetail}" FontSize="11" Foreground="#AEB9CE" TextWrapping="Wrap" />
 
                             <ItemsControl ItemsSource="{Binding McpServers}">
                                 <ItemsControl.ItemsPanel>
@@ -96,28 +204,23 @@
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:McpServerViewModel">
-                                        <Border Background="#11151E" BorderBrush="#2A3142" BorderThickness="1" CornerRadius="8" Padding="10,7">
-                                            <StackPanel Spacing="4">
-                                                <Grid ColumnDefinitions="*,Auto">
-                                                    <StackPanel Spacing="2" Margin="0,0,8,0">
-                                                        <TextBlock Text="{Binding Name}" Classes="mono" FontSize="12" Foreground="#E6E9F0" TextWrapping="Wrap" />
-                                                        <WrapPanel Orientation="Horizontal">
-                                                            <TextBlock Text="{Binding Transport}" FontSize="10" Foreground="#7C8599" Margin="0,0,6,0" />
-                                                            <TextBlock Text="{Binding StatusLabel}" FontSize="10" Foreground="{Binding StatusBrush}" />
-                                                        </WrapPanel>
-                                                    </StackPanel>
-                                                    <WrapPanel Grid.Column="1" Orientation="Horizontal"
-                                                               VerticalAlignment="Center">
-                                                        <Button Classes="secondary" Content="{Binding ToggleLabel}"
-                                                                Command="{Binding ToggleCommand}" FontSize="10" Padding="7,3" Margin="0,0,5,4" />
-                                                        <Button Classes="secondary" Content="Editar"
-                                                                Command="{Binding EditCommand}" FontSize="10" Padding="7,3" Margin="0,0,5,4" />
-                                                        <Button Classes="secondary" Content="Eliminar"
-                                                                Command="{Binding DeleteCommand}" FontSize="10" Padding="7,3" Margin="0,0,0,4" />
-                                                    </WrapPanel>
-                                                </Grid>
+                                        <Border Background="#0F1522" BorderBrush="#2B3549" BorderThickness="1" CornerRadius="8" Padding="10,8">
+                                            <StackPanel Spacing="5">
+                                                <TextBlock Text="{Binding Name}" Classes="mono" FontSize="12" Foreground="#E6E9F0" TextWrapping="Wrap" />
+                                                <WrapPanel Orientation="Horizontal">
+                                                    <TextBlock Text="{Binding Transport}" FontSize="10" Foreground="#808CA3" Margin="0,0,6,0" />
+                                                    <TextBlock Text="{Binding StatusLabel}" FontSize="10" Foreground="{Binding StatusBrush}" TextWrapping="Wrap" />
+                                                </WrapPanel>
                                                 <TextBlock Text="{Binding Error}" IsVisible="{Binding HasError}"
                                                            FontSize="10" Foreground="#FF8A80" TextWrapping="Wrap" />
+                                                <WrapPanel Orientation="Horizontal" Margin="0,3,0,-4">
+                                                    <Button Classes="secondary" Content="{Binding ToggleLabel}"
+                                                            Command="{Binding ToggleCommand}" FontSize="10" Padding="7,3" Margin="0,0,5,4" />
+                                                    <Button Classes="secondary" Content="Editar"
+                                                            Command="{Binding EditCommand}" FontSize="10" Padding="7,3" Margin="0,0,5,4" />
+                                                    <Button Classes="secondary" Content="Eliminar"
+                                                            Command="{Binding DeleteCommand}" FontSize="10" Padding="7,3" Margin="0,0,0,4" />
+                                                </WrapPanel>
                                             </StackPanel>
                                         </Border>
                                     </DataTemplate>
@@ -126,7 +229,7 @@
 
                             <TextBlock IsVisible="{Binding !HasMcpServers}"
                                        Text="Sin servidores MCP configurados. Añade uno para exponer herramientas MCP al agente."
-                                       FontSize="11" Foreground="#7C8599" TextWrapping="Wrap" />
+                                       FontSize="11" Foreground="#808CA3" TextWrapping="Wrap" />
 
                             <WrapPanel Orientation="Horizontal">
                                 <Button Classes="secondary" Content="＋ Añadir servidor"
@@ -138,19 +241,19 @@
                             </WrapPanel>
 
                             <TextBlock IsVisible="{Binding HasMcpManagerMessage}" Text="{Binding McpManagerMessage}"
-                                       FontSize="11" Foreground="#A9B2C5" TextWrapping="Wrap" />
+                                       FontSize="11" Foreground="#AEB9CE" TextWrapping="Wrap" />
 
-                            <Border IsVisible="{Binding IsMcpEditorOpen}" Background="#11151E" BorderBrush="#2A3142"
+                            <Border IsVisible="{Binding IsMcpEditorOpen}" Background="#0F1522" BorderBrush="#2B3549"
                                     BorderThickness="1" CornerRadius="8" Padding="12">
                                 <StackPanel Spacing="9">
-                                    <TextBlock Text="{Binding McpEditorTitle}" FontSize="13" FontWeight="SemiBold" Foreground="#F0F2F7" />
+                                    <TextBlock Text="{Binding McpEditorTitle}" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FB" />
 
                                     <StackPanel Spacing="4">
                                         <TextBlock Classes="caption" Text="NOMBRE" />
                                         <TextBox Text="{Binding McpEditName, Mode=TwoWay}"
                                                  IsEnabled="{Binding !IsEditingExistingMcpServer}"
                                                  PlaceholderText="mi-servidor"
-                                                 Background="#0E1118" BorderBrush="#2A3142" BorderThickness="1" CornerRadius="8"
+                                                 Background="#0C111B" BorderBrush="#2B3549" BorderThickness="1" CornerRadius="8"
                                                  Padding="10,8" Foreground="#E6E9F0" FontSize="13" />
                                     </StackPanel>
 
@@ -164,24 +267,24 @@
                                     <StackPanel Spacing="4" IsVisible="{Binding IsMcpStdioTransport}">
                                         <TextBlock Classes="caption" Text="COMANDO" />
                                         <TextBox Text="{Binding McpEditCommand, Mode=TwoWay}" PlaceholderText="npx"
-                                                 Background="#0E1118" BorderBrush="#2A3142" BorderThickness="1" CornerRadius="8"
+                                                 Background="#0C111B" BorderBrush="#2B3549" BorderThickness="1" CornerRadius="8"
                                                  Padding="10,8" Foreground="#E6E9F0" FontSize="13" />
                                         <TextBlock Classes="caption" Text="ARGUMENTOS (UNO POR LÍNEA)" />
                                         <TextBox Text="{Binding McpEditArgs, Mode=TwoWay}" AcceptsReturn="True"
                                                  PlaceholderText="-y&#10;@modelcontextprotocol/server-filesystem&#10;{projectPath}"
-                                                 Background="#0E1118" BorderBrush="#2A3142" BorderThickness="1" CornerRadius="8"
+                                                 Background="#0C111B" BorderBrush="#2B3549" BorderThickness="1" CornerRadius="8"
                                                  Padding="10,8" Foreground="#E6E9F0" FontSize="13" MinHeight="54" TextWrapping="Wrap" />
                                     </StackPanel>
 
                                     <StackPanel Spacing="4" IsVisible="{Binding IsMcpHttpTransport}">
                                         <TextBlock Classes="caption" Text="URL" />
                                         <TextBox Text="{Binding McpEditUrl, Mode=TwoWay}" PlaceholderText="https://servidor-mcp.example.com/mcp"
-                                                 Background="#0E1118" BorderBrush="#2A3142" BorderThickness="1" CornerRadius="8"
+                                                 Background="#0C111B" BorderBrush="#2B3549" BorderThickness="1" CornerRadius="8"
                                                  Padding="10,8" Foreground="#E6E9F0" FontSize="13" />
                                         <TextBlock Classes="caption" Text="CABECERAS (Clave: Valor, una por línea)" />
                                         <TextBox Text="{Binding McpEditHeaders, Mode=TwoWay}" AcceptsReturn="True"
                                                  PlaceholderText="Authorization: Bearer …"
-                                                 Background="#0E1118" BorderBrush="#2A3142" BorderThickness="1" CornerRadius="8"
+                                                 Background="#0C111B" BorderBrush="#2B3549" BorderThickness="1" CornerRadius="8"
                                                  Padding="10,8" Foreground="#E6E9F0" FontSize="13" MinHeight="54" TextWrapping="Wrap" />
                                     </StackPanel>
 
@@ -194,40 +297,51 @@
                                     <TextBlock IsVisible="{Binding HasMcpEditError}" Text="{Binding McpEditError}"
                                                FontSize="11" Foreground="#FF8A80" TextWrapping="Wrap" />
 
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <WrapPanel Orientation="Horizontal" Margin="0,0,0,-6">
                                         <Button Classes="primary" Content="Guardar servidor"
-                                                Command="{Binding SaveMcpServerCommand}" FontSize="12" Padding="12,6" />
+                                                Command="{Binding SaveMcpServerCommand}" FontSize="12" Padding="12,6" Margin="0,0,8,6" />
                                         <Button Classes="secondary" Content="Cancelar"
-                                                Command="{Binding CancelMcpEditCommand}" FontSize="12" Padding="12,6" />
-                                    </StackPanel>
+                                                Command="{Binding CancelMcpEditCommand}" FontSize="12" Padding="12,6" Margin="0,0,0,6" />
+                                    </WrapPanel>
                                 </StackPanel>
                             </Border>
                         </StackPanel>
 
-                        <Border IsVisible="{Binding HasSettingsStatus}" Background="#2A181B" BorderBrush="#7A2A26"
+                        <Border IsVisible="{Binding HasSettingsStatus}" Background="#2E181C" BorderBrush="#8F3A33"
                                 BorderThickness="1" CornerRadius="8" Padding="10,8">
                             <TextBlock Text="{Binding SettingsStatusMessage}" FontSize="12" Foreground="#FF8A80" TextWrapping="Wrap" />
                         </Border>
 
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,4,0,0">
-                            <Button Classes="secondary" Content="Cancelar" Command="{Binding CloseSettingsCommand}" />
-                            <Button Classes="primary" Content="Guardar" Command="{Binding SaveSettingsCommand}" />
+                        <Border IsVisible="{Binding HasSettingsTestMessage}" Background="#14261C" BorderBrush="#2E6B45"
+                                BorderThickness="1" CornerRadius="8" Padding="10,8">
+                            <TextBlock Text="{Binding SettingsTestMessage}" FontSize="12" Foreground="#8FE3AE" TextWrapping="Wrap" />
+                        </Border>
+
+                        <WrapPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,-6">
+                            <Button Classes="secondary" Content="Probar conexión" Command="{Binding TestConnectionCommand}"
+                                    ToolTip.Tip="Comprueba la URL, la API key y el modelo con una llamada corta"
+                                    Margin="0,0,8,6" />
+                            <Button Classes="secondary" Content="Cancelar" Command="{Binding CloseSettingsCommand}"
+                                    Margin="0,0,8,6" />
+                            <Button Classes="primary" Content="Guardar" Command="{Binding SaveSettingsCommand}"
+                                    Margin="0,0,0,6" />
+                        </WrapPanel>
                         </StackPanel>
-                    </StackPanel>
-                </ScrollViewer>
+                    </ScrollViewer>
+                </Grid>
             </Border>
         </Border>
 
         <!-- Overlay modal para renombrar proyecto o sesión -->
         <Border Grid.RowSpan="3" IsVisible="{Binding IsNameEditorOpen}" Background="#99000000">
             <Border Classes="card" MaxWidth="440" Margin="20" HorizontalAlignment="Center" VerticalAlignment="Center"
-                    Padding="22" Background="#161A24" BorderBrush="#313A4E" CornerRadius="12">
+                    Padding="22" Background="#151A26" BorderBrush="#36425A" CornerRadius="12">
                 <StackPanel Spacing="12">
-                    <TextBlock Text="{Binding NameEditorTitle}" FontSize="16" FontWeight="SemiBold" Foreground="#F0F2F7" />
+                    <TextBlock Text="{Binding NameEditorTitle}" FontSize="16" FontWeight="SemiBold" Foreground="#F4F6FB" />
                     <StackPanel Spacing="5">
                         <TextBlock Classes="caption" Text="NOMBRE" />
                         <TextBox Text="{Binding NameEditorValue, Mode=TwoWay}" MaxLength="80"
-                                 Background="#11151E" BorderBrush="#2A3142" BorderThickness="1" CornerRadius="8"
+                                 Background="#0F1522" BorderBrush="#2B3549" BorderThickness="1" CornerRadius="8"
                                  Padding="10,8" Foreground="#E6E9F0" FontSize="13" />
                     </StackPanel>
                     <TextBlock IsVisible="{Binding HasNameEditorError}" Text="{Binding NameEditorError}"
@@ -243,10 +357,10 @@
         <!-- Overlay modal de confirmación de borrado -->
         <Border Grid.RowSpan="3" IsVisible="{Binding IsConfirmOpen}" Background="#99000000">
             <Border Classes="card" MaxWidth="460" Margin="20" HorizontalAlignment="Center" VerticalAlignment="Center"
-                    Padding="22" Background="#161A24" BorderBrush="#313A4E" CornerRadius="12">
+                    Padding="22" Background="#151A26" BorderBrush="#36425A" CornerRadius="12">
                 <StackPanel Spacing="12">
-                    <TextBlock Text="{Binding ConfirmTitle}" FontSize="16" FontWeight="SemiBold" Foreground="#F0F2F7" />
-                    <TextBlock Text="{Binding ConfirmMessage}" FontSize="12" Foreground="#A9B2C5" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding ConfirmTitle}" FontSize="16" FontWeight="SemiBold" Foreground="#F4F6FB" />
+                    <TextBlock Text="{Binding ConfirmMessage}" FontSize="12" Foreground="#AEB9CE" TextWrapping="Wrap" />
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
                         <Button Classes="secondary" Content="Cancelar" Command="{Binding CancelConfirmCommand}" />
                         <Button Classes="primary" Content="{Binding ConfirmAcceptLabel}" Command="{Binding AcceptConfirmCommand}" />
@@ -258,25 +372,25 @@
         <!-- Overlay modal de confirmación de herramienta MCP -->
         <Border Grid.RowSpan="3" IsVisible="{Binding IsToolApprovalOpen}" Background="#99000000">
             <Border Classes="card" MaxWidth="560" MaxHeight="640" Margin="20" HorizontalAlignment="Center" VerticalAlignment="Center"
-                    Padding="22" Background="#161A24" BorderBrush="#313A4E" CornerRadius="12">
+                    Padding="22" Background="#151A26" BorderBrush="#36425A" CornerRadius="12">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Spacing="12">
-                        <TextBlock Text="Confirmar herramienta MCP" FontSize="16" FontWeight="SemiBold" Foreground="#F0F2F7" />
+                        <TextBlock Text="Confirmar herramienta MCP" FontSize="16" FontWeight="SemiBold" Foreground="#F4F6FB" />
 
                         <StackPanel Spacing="4">
                             <Grid ColumnDefinitions="Auto,*">
-                                <TextBlock Text="Servidor" FontSize="11" Foreground="#7C8599" Margin="0,0,10,0" />
+                                <TextBlock Text="Servidor" FontSize="11" Foreground="#808CA3" Margin="0,0,10,0" />
                                 <TextBlock Grid.Column="1" Text="{Binding ToolApprovalServer}" Classes="mono"
                                            FontSize="12" Foreground="#E6E9F0" TextWrapping="Wrap" />
                             </Grid>
                             <Grid ColumnDefinitions="Auto,*">
-                                <TextBlock Text="Herramienta" FontSize="11" Foreground="#7C8599" Margin="0,0,10,0" />
+                                <TextBlock Text="Herramienta" FontSize="11" Foreground="#808CA3" Margin="0,0,10,0" />
                                 <TextBlock Grid.Column="1" Text="{Binding ToolApprovalTool}" Classes="mono"
                                            FontSize="12" Foreground="#E6E9F0" TextWrapping="Wrap" />
                             </Grid>
                         </StackPanel>
 
-                        <Border Background="#0E1118" BorderBrush="#222838" BorderThickness="1" CornerRadius="8" Padding="10">
+                        <Border Background="#0C111B" BorderBrush="#222838" BorderThickness="1" CornerRadius="8" Padding="10">
                             <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
                                 <SelectableTextBlock Text="{Binding ToolApprovalArguments}" Classes="mono" FontSize="11"
                                                      Foreground="#D5DAE5" TextWrapping="Wrap" />
@@ -284,7 +398,7 @@
                         </Border>
 
                         <TextBlock Text="El agente quiere ejecutar esta herramienta externa. Revisa los argumentos antes de permitirla."
-                                   FontSize="11" Foreground="#7C8599" TextWrapping="Wrap" />
+                                   FontSize="11" Foreground="#808CA3" TextWrapping="Wrap" />
 
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
                             <Button Classes="secondary" Content="Denegar" Command="{Binding DenyToolCommand}" />
